@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Runtime outputs: caches and result records live outside the repo by default,
+# but keep them ignored in case a spec points them back here.
+cache/
+runs/

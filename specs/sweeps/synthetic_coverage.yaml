@@ -1,0 +1,9 @@
+# A coverage sweep on synthetic recordings: the same question the source
+# pipeline's exp07 asked with skip 0, 10, 20 and 60 seconds. Coverage is common
+# ground, so the sweep moves task.coverage.skip_after_boundary_sec to the axis
+# under test in every generated spec, where the fingerprint shows it.
+
+spec: ../synthetic_smoke.yaml
+mode: product
+axes:
+  task.coverage.skip_after_boundary_sec: [0, 5, 10]

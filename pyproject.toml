@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eegbench"
+version = "0.1.0"
+description = "Swappable EEG experiment pipeline with protocol-level comparability guarantees"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-timeout>=2.3"]
+
+[project.scripts]
+eegbench = "eegbench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"eegbench.dashboard" = ["template.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+# No test in this repository may hang a run. The slowest test takes about seven seconds, and the longest
+# wait any test is written to make is ninety seconds with a sixty second teardown after it, so five minutes
+# is far above anything legitimate and far below forever. A test that reaches it is a defect, not a slow
+# machine: pytest-timeout ends it with the stack it was in, so the run goes red with a name instead of
+# being killed by CI for taking too long.
+timeout = 300

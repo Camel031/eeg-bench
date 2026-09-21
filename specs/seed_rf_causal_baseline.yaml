@@ -1,0 +1,103 @@
+# The first milestone: reproduce the 0.787 row of the source pipeline's
+# headline table (reset + skip 60 s, causal Kalman, 45 cross-session folds,
+# three classes).
+#
+# This spec is written against the script that produces that number, not
+# against the design document's section 16 summary of it. The three places
+# they disagree (five of them) are listed in docs/design_deviations.md; each can move the
+# number, so following the summary would have produced an unexplained gap.
+#
+# The data is not on this machine. Point execution.data_roots.seed at the
+# directory that holds Preprocessed_EEG/ and ExtractedFeatures_1s/, or pass
+#   eegbench run specs/seed_rf_causal_baseline.yaml --data-root seed=<path>
+
+run:
+  name: seed_rf_causal_baseline
+
+dataset:
+  id: seed
+  montage: all62
+  n_trials: 15
+  epoch_sec: 1.0
+  fs: 200.0
+  # Trial length comes from the shipped feature file so the epoch table lines
+  # up row for row with the published features.
+  trial_length_from: extracted_features
+
+features:
+  id: de_stft
+  win_sec: 1.0
+  hop_sec: 1.0
+  bands: five_standard
+  # The reference wrote these features into a float32 cache and read them back
+  # before smoothing, so the smoother saw rounded values. Matching that here
+  # removes one source of a small unexplained difference.
+  store_dtype: float32
+
+smoother:
+  id: kalman_local_level
+  alpha: 0.05
+  reset: per_trial
+
+baseline:
+  id: causal_running_mean
+  # Not per_trial: the reference resets the filter at every clip boundary
+  # while letting the baseline keep accumulating across them.
+  reset: per_session
+
+contrasts:
+  # The reference contrasts the smoothed bands before it subtracts the running
+  # mean. Contrasting inside the assembly, after the baseline, gives the same
+  # numbers in float64 but can round differently once the random forest casts
+  # the design matrix to float32, and a split that lands on such a cell moves a tree.
+  id: band_contrasts
+  band_contrasts: adjacent_4
+
+assembly:
+  id: contrast_lag
+  band_contrasts: none
+  # 0 is the frame itself, 15 is its difference against fifteen seconds back.
+  # 62 channels * (5 bands + 4 contrasts) * 2 = 1116 columns.
+  lags_sec: [0, 15]
+  lag_mode: difference
+
+representation:
+  order: [features, smoother, contrasts, baseline, assembly]
+
+protocol:
+  id: within_subject_cross_session
+  exclude_trials: [2]
+
+task:
+  id: classification
+  scored_unit: epoch
+  coverage:
+    skip_after_boundary_sec: 60
+    applies_to: [train, score]
+  metric: accuracy
+  aggregation: pooled
+
+model:
+  id: random_forest
+  n_estimators: 200
+  max_features: sqrt
+
+controls:
+  clip_order_permutation:
+    enabled: true
+    variant: calibration_first
+    calibration_trial: 2
+    # The source pipeline walks one legacy generator across all recordings in
+    # ascending (subject, session) order; reproducing its number needs that walk.
+    rng_scope: global_walk
+
+seeds:
+  # One model seed on purpose: this run exists to reproduce a historical
+  # number, produced with random_state 42 and clip-order seed 11.
+  model: [42]
+  control: [11]
+
+execution:
+  n_jobs: -1
+  data_roots:
+    seed: null

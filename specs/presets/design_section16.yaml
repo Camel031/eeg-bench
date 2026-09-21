@@ -1,0 +1,70 @@
+# The default configuration of the design document's section 16, written
+# literally, so it can be inherited with `extends: presets/design_section16.yaml`.
+#
+# This is NOT the configuration that produced 0.787. Section 16 says it is,
+# but the script that printed that number differs in five places: the
+# representation order (smoother before baseline), the lags ([0, 15]), the
+# metric (pooled plain accuracy), the float32 rounding of the features, and
+# where the band contrasts are taken (before the baseline, as a step of their
+# own, rather than inside the assembly).
+# specs/seed_rf_causal_baseline.yaml follows the script; see
+# docs/design_deviations.md, section one. The model seeds are the five listed
+# in the design document's section 2.1 example, since section 16 names none.
+
+run:
+  name: design_section16
+
+dataset:
+  id: seed
+  montage: all62
+
+features:
+  id: de_stft
+  win_sec: 1.0
+  hop_sec: 1.0
+  bands: five_standard
+
+baseline:
+  id: causal_running_mean
+
+smoother:
+  id: kalman_local_level
+  alpha: 0.05
+  reset: per_trial
+
+assembly:
+  id: contrast_lag
+  band_contrasts: adjacent_4
+  lags_sec: [0, 5, 15]
+  lag_mode: difference
+
+representation:
+  order: [features, baseline, smoother, assembly]
+
+protocol:
+  id: within_subject_cross_session
+  exclude_trials: [2]
+
+task:
+  id: classification
+  scored_unit: epoch
+  coverage:
+    skip_after_boundary_sec: 60
+  metric: balanced_accuracy
+
+model:
+  id: random_forest
+  n_estimators: 200
+  max_features: sqrt
+
+controls:
+  clip_order_permutation:
+    enabled: true
+    variant: calibration_first
+    # Section 16 does not say how the permutation is drawn; the source pipeline
+    # walks one generator across all recordings, so that is what is written here.
+    rng_scope: global_walk
+
+seeds:
+  model: [42, 43, 44, 45, 46]
+  control: [11]

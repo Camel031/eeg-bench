@@ -1,0 +1,70 @@
+# The spec behind tests/golden/synthetic_tiny.json.
+#
+# Small enough to rerun in a second, and it goes through every layer a real run
+# uses: the contrasts step, a smoother and a baseline along a permuted stream,
+# lags, coverage, a stochastic estimator, and both statistics. Regenerate the
+# record with tests/golden/make_golden.py only when a change is meant to move
+# these numbers.
+
+run:
+  name: golden_synthetic_tiny
+
+dataset:
+  id: synthetic
+  n_subjects: 3
+  n_sessions: 2
+  n_trials: 4
+  epochs_per_trial: 8
+  n_channels: 3
+  effect_size: 0.5
+  seed: 7
+
+features:
+  id: de_stft
+
+smoother:
+  id: kalman_local_level
+
+contrasts:
+  id: band_contrasts
+  band_contrasts: adjacent_4
+
+baseline:
+  id: causal_running_mean
+  reset: per_session
+
+assembly:
+  id: contrast_lag
+  band_contrasts: none
+  lags_sec: [0, 2]
+
+representation:
+  order: [features, smoother, contrasts, baseline, assembly]
+
+protocol:
+  id: within_subject_cross_session
+  exclude_trials: [2]
+
+task:
+  id: classification
+  coverage:
+    skip_after_boundary_sec: 1
+
+model:
+  id: random_forest
+  n_estimators: 4
+
+controls:
+  clip_order_permutation:
+    enabled: true
+
+statistics:
+  subject_bootstrap: {n: 50, seed: 1}
+  label_permutation_null: {n: 20, seed: 2, unit: cell}
+
+seeds:
+  model: [3, 4]
+  control: [5]
+
+execution:
+  n_jobs: 1
