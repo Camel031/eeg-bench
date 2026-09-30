@@ -1,0 +1,43 @@
+# M3CV identity verification across sessions, cosine templates
+#
+# Identity: enrol on session 1 and probe on session 2; the metric is the equal error rate. Only subjects 1-20
+# (the Calibration part) have both sessions, so the dataset is narrowed to them; with every subject the gallery
+# would hold subjects that lack session 2 and the plan refuses it.
+# It uses all 64 channels and the release's 4 s epochs. It is a starting configuration, not a reproduction of a
+# published number. The raw data sit on D:, so run it with --data-root m3cv=D:/m3cv_full. A plan hashes every
+# selected file for the data manifest; to reuse those checksums across runs, add execution.cache_dir and
+# execution.hash_cache: true.
+
+run:
+  name: m3cv_identity_verification
+
+dataset:
+  id: m3cv
+  label: identity
+  subjects: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+
+features:
+  id: de_stft
+  win_sec: 4.0
+  hop_sec: 4.0
+
+assembly:
+  id: flatten
+
+protocol:
+  id: verification_gallery
+
+task:
+  id: verification
+  enrol_session: 1
+  probe_session: 2
+  template_k: 5
+
+model:
+  id: cosine
+
+seeds:
+  model: [42]
+
+execution:
+  n_jobs: -1

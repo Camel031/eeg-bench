@@ -1,0 +1,69 @@
+# Log band power features with logistic regression
+#
+# Demo preset on synthetic recordings. Features and model differ from demo_milestone_chain: log band power and logistic regression.
+# Every demo_* preset shares the dataset, protocol, task, controls and seeds, so their records land in one
+# comparison group and differ only on the representation or the model. Synthetic numbers say the chain runs
+# and how the options move a number on data with a known effect and drift; they say nothing about EEG.
+
+run:
+  name: demo_band_power_logistic
+
+dataset:
+  id: synthetic
+  montage: all_channels
+  n_subjects: 5
+  n_sessions: 3
+  n_trials: 8
+  epochs_per_trial: 30
+  n_channels: 8
+  n_classes: 3
+  effect_size: 0.25
+  drift: 0.4
+  label_level: trial
+  seed: 0
+
+features:
+  id: band_power
+  log: true
+
+smoother:
+  id: kalman_local_level
+  alpha: 0.05
+  reset: per_trial
+
+baseline:
+  id: causal_running_mean
+
+assembly:
+  id: contrast_lag
+  band_contrasts: adjacent_4
+  lags_sec: [0, 15]
+  lag_mode: difference
+
+model:
+  id: logistic
+  C: 1.0
+
+protocol:
+  id: within_subject_cross_session
+  exclude_trials: [2]
+
+task:
+  id: classification
+  scored_unit: epoch
+  coverage:
+    skip_after_boundary_sec: 10
+  metric: accuracy
+  aggregation: pooled
+
+controls:
+  clip_order_permutation:
+    enabled: true
+    variant: calibration_first
+
+seeds:
+  model: [42]
+  control: [11]
+
+execution:
+  n_jobs: -1

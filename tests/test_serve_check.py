@@ -143,10 +143,12 @@ def test_a_locked_field_is_refused_even_when_it_is_the_only_thing_the_section_ho
         admit(spec, [])
     assert "execution.cache_dir" in str(refused.value)
 
-    named = _spec(execution={"n_jobs": 1, "cache_dir": "c", "results_dir": "r", "data_roots": {"synthetic": "d"}})
-    with pytest.raises(SpecError) as all_three:
+    named = _spec(execution={
+        "n_jobs": 1, "cache_dir": "c", "results_dir": "r", "data_roots": {"synthetic": "d"}, "num_workers": 1,
+    })
+    with pytest.raises(SpecError) as every_one:
         admit(named, [])
-    assert all(path in str(all_three.value) for path in LOCKED_PATHS)
+    assert all(path in str(every_one.value) for path in LOCKED_PATHS)
 
 
 def test_a_spec_that_does_not_set_a_locked_field_passes_the_gate(tmp_path: Path) -> None:
@@ -224,7 +226,8 @@ def test_an_unknown_component_is_refused_with_the_message_the_pipeline_gives(tmp
     point = answer["points"][0]
     assert point["status"] == "refused" and answer["counts"]["refused"] == 1
     assert point["reason"] == (
-        "unknown estimator 'no_such_model'; registered estimator ids are: cosine, random_forest"
+        "unknown estimator 'no_such_model'; registered estimator ids are: cosine, dgcnn, eegnet, gradient_boosting, "
+        "lda, logistic, mahalanobis, random_forest, random_forest_regressor, ridge, svm"
     )
     assert point["spec_key"] is None and point["experiment_key"] is None
     assert point["group"] is None and point["name"] is None and point["record_fingerprint"] is None

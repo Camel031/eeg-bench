@@ -8,7 +8,7 @@ session-level label is refused on it.
 """
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
 
@@ -19,13 +19,20 @@ from eegbench.protocols.base import (
     Fold,
     SplitResult,
     canonical_ids,
+    checked_minimum,
     eligible_rows,
     exclusion_problems,
     missing_subjects,
+    short_cell_problems,
+    short_cells,
+    short_cells_message,
     unknown_trials,
 )
 from eegbench.registry import register
 from eegbench.values import NoneType
+
+INNER_SPLITS = ("last_trials",)
+"""Rules for the inner split; the one offered is the rule this protocol used before the rule was a parameter."""
 
 WITHIN_SESSION_DOCS: dict[str, str] = {
     "test_trials": (
@@ -53,6 +60,26 @@ WITHIN_SESSION_DOCS: dict[str, str] = {
         "split; the highest-numbered training trial ids are taken, so later trials validate "
         "earlier ones. Must be at least 1, and more training trials than this must remain."
     ),
+    "min_epochs_per_cell": (
+        "Fewest eligible epochs (those left after exclude_trials, train and test trials together) "
+        "that each (subject, session) cell given a fold must hold; 0 sets no minimum. A short cell "
+        "refuses the run: before loading when the declared epochs per trial leave every cell "
+        "short, otherwise when the loaded data is split."
+    ),
+    "inner_split": (
+        "Rule that carves a validation split out of a fold's training rows when the estimator needs an "
+        "inner split. One rule is offered, the one this protocol has always used; naming it puts the rule "
+        "in the fingerprint."
+    ),
+}
+
+WITHIN_SESSION_CHOICE_DOCS: dict[str, dict[Any, str]] = {
+    "inner_split": {
+        "last_trials": (
+            "Holds out the inner_validation_trials highest-numbered training trials, so later trials "
+            "validate earlier ones."
+        ),
+    },
 }
 
 
@@ -65,10 +92,15 @@ WITHIN_SESSION_DOCS: dict[str, str] = {
         "subjects": None,
         "sessions": None,
         "inner_validation_trials": 2,
+        "min_epochs_per_cell": 0,
+        "inner_split": "last_trials",
     },
     types={"subjects": (list, NoneType), "sessions": (list, NoneType)},
+    choices={"inner_split": INNER_SPLITS},
     canonical=lambda params: canonical_ids(params, ('test_trials', 'exclude_trials', 'subjects', 'sessions')),
+    legacy={"min_epochs_per_cell": 0, "inner_split": "last_trials"},
     docs=WITHIN_SESSION_DOCS,
+    choice_docs=WITHIN_SESSION_CHOICE_DOCS,
 )
 class WithinSession:
     """One fold per (subject, session): the declared test trials against the rest."""
@@ -85,7 +117,12 @@ class WithinSession:
         subjects: Sequence[int] | None = None,
         sessions: Sequence[int] | None = None,
         inner_validation_trials: int = 2,
+        min_epochs_per_cell: int = 0,
+        inner_split: str = "last_trials",
     ) -> None:
+        if inner_split not in INNER_SPLITS:
+            raise ValueError(f"inner_split must be one of {INNER_SPLITS}, got {inner_split!r}")
+        self.inner_split_rule = inner_split
         self.test_trials = tuple(int(t) for t in test_trials)
         if not self.test_trials:
             raise ValueError("test_trials must not be empty")
@@ -98,6 +135,7 @@ class WithinSession:
         if inner_validation_trials < 1:
             raise ValueError("inner_validation_trials must be at least 1")
         self.inner_validation_trials = int(inner_validation_trials)
+        self.min_epochs_per_cell = checked_minimum(min_epochs_per_cell)
 
     def grouping_level(self) -> LabelLevel:
         return LabelLevel.TRIAL
@@ -112,6 +150,12 @@ class WithinSession:
             unknown = sorted(set(self.sessions) - set(capabilities.session_ids))
             if unknown:
                 problems.append(f"sessions {unknown} are not in this selection")
+        cells = [
+            (s, e)
+            for s, e in capabilities.recordings
+            if (self.subjects is None or s in self.subjects) and (self.sessions is None or e in self.sessions)
+        ]
+        problems += short_cell_problems(self.id, self.min_epochs_per_cell, capabilities, self.exclude_trials, cells)
         return problems
 
     def training_trial_ids(self, capabilities: Capabilities) -> list[int] | None:
@@ -125,6 +169,14 @@ class WithinSession:
         eligible = eligible_rows(index, self.exclude_trials)
         is_test_trial = np.isin(index.trial_id, self.test_trials)
         subjects = self.subjects or tuple(int(s) for s in np.unique(index.subject_id))
+        in_scope = np.isin(index.subject_id, subjects)
+        if self.sessions:
+            in_scope &= np.isin(index.session_id, self.sessions)
+        short = short_cells(index, eligible, in_scope, self.min_epochs_per_cell)
+        if short:
+            raise CapabilityError(
+                f"{short_cells_message(self.id, self.min_epochs_per_cell, short)}; lower min_epochs_per_cell"
+            )
         folds: list[Fold] = []
         notes: list[str] = []
         for subject in subjects:
@@ -165,8 +217,12 @@ class WithinSession:
     def inner_split(
         self, index: EpochIndex, train_rows: np.ndarray, seed: int
     ) -> tuple[np.ndarray, np.ndarray]:
+        """The validation split the inner_split rule makes out of one fold's training rows."""
+        rules = {"last_trials": self._last_trials}
+        return rules[self.inner_split_rule](index, np.asarray(train_rows))
+
+    def _last_trials(self, index: EpochIndex, train_rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Hold out the last training trials; later trials validate earlier ones."""
-        train_rows = np.asarray(train_rows)
         trials = np.unique(index.trial_id[train_rows])
         if len(trials) <= self.inner_validation_trials:
             raise ValueError(
@@ -177,6 +233,11 @@ class WithinSession:
         return train_rows[~is_held], train_rows[is_held]
 
     def inner_split_problems(self, capabilities: Capabilities) -> list[str]:
+        """What the inner_split rule needs of the dataset, checked before loading; dispatched as inner_split is."""
+        rules = {"last_trials": self._last_trials_problems}
+        return rules[self.inner_split_rule](capabilities)
+
+    def _last_trials_problems(self, capabilities: Capabilities) -> list[str]:
         if not capabilities.trial_ids:
             return ["an inner split holds out training trials, and the dataset does not declare its trial ids"]
         n_train = len(self._training_trials(capabilities))

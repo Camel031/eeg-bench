@@ -11,7 +11,13 @@ pattern that is stable across sessions, which is what a verification task can
 recognise. Each recording draws from its own generator seeded by
 (seed, subject, session), so re-reading one recording alone gives exactly the
 data the full pass saw. Its manifest row is the generator's parameters, which
-is what identifies the data.
+is what identifies the data. A session's trials are laid end to end in trial
+order, so an epoch's session_onset_sec is its position in the session times
+epoch_sec, and the capabilities declare that session time as cumulative.
+
+For the regression task, target: label gives every epoch its label code as a
+float target named label, declared at the label's level; it exists to
+exercise the regression path, like everything else here.
 """
 from __future__ import annotations
 
@@ -34,6 +40,8 @@ MAX_EPOCHS = 10_000_000
 MAX_SAMPLES_PER_EPOCH = 1_000_000
 """Upper bounds on what the synthetic adapter generates, so a typo cannot exhaust memory while planning."""
 _SIGNATURE_STREAM = 99991
+TARGETS = ("none", "label")
+"""What the synthetic epochs may carry as a regression target."""
 
 
 SYNTHETIC_DOCS: dict[str, str] = {
@@ -105,6 +113,10 @@ SYNTHETIC_DOCS: dict[str, str] = {
         "session), so the same seed reproduces identical data. Must be an integer from 0 to "
         "4294967295."
     ),
+    "target": (
+        "Continuous target the epochs carry for the regression task: none, or label, each epoch's label code "
+        "as a float. It does not change the generated signal."
+    ),
 }
 
 SYNTHETIC_CHOICE_DOCS: dict[str, dict[Any, str]] = {
@@ -125,6 +137,10 @@ SYNTHETIC_CHOICE_DOCS: dict[str, dict[Any, str]] = {
             "Each epoch gets a label drawn uniformly at random from 0 to n_classes - 1, so the "
             "label can change between epochs of one trial."
         ),
+    },
+    "target": {
+        "none": "The epochs carry no regression target; the regression task refuses the dataset.",
+        "label": "Each epoch carries its label code as a float target named label, at the label's level.",
     },
 }
 
@@ -148,8 +164,10 @@ SYNTHETIC_CHOICE_DOCS: dict[str, dict[Any, str]] = {
         "label_level": "trial",
         "repeated_stimuli": False,
         "seed": 0,
+        "target": "none",
     },
-    choices={"label_level": ("subject", "session", "trial", "epoch")},
+    choices={"label_level": ("subject", "session", "trial", "epoch"), "target": TARGETS},
+    legacy={"target": "none"},
     docs=SYNTHETIC_DOCS,
     choice_docs=SYNTHETIC_CHOICE_DOCS,
 )
@@ -176,6 +194,7 @@ class SyntheticAdapter:
         label_level: str = "trial",
         repeated_stimuli: bool = False,
         seed: int = 0,
+        target: str = "none",
     ) -> None:
         for name, value in (("n_subjects", n_subjects), ("n_sessions", n_sessions),
                             ("n_trials", n_trials), ("epochs_per_trial", epochs_per_trial),
@@ -188,6 +207,8 @@ class SyntheticAdapter:
             raise ValueError("fs and epoch_sec must be positive")
         if not 0 <= int(seed) <= 2**32 - 1:
             raise ValueError(f"seed must be from 0 to {2**32 - 1}, got {seed}")
+        if target not in TARGETS:
+            raise ValueError(f"target must be one of {', '.join(TARGETS)}, got {target!r}")
         recordings = int(n_subjects) * int(n_sessions)
         for name, value, limit in (
             ("n_subjects * n_sessions (recordings)", recordings, MAX_RECORDINGS),
@@ -217,6 +238,7 @@ class SyntheticAdapter:
         self.label_level = LabelLevel(label_level)
         self.repeated_stimuli = bool(repeated_stimuli)
         self.seed = int(seed)
+        self.target = str(target)
         self.hash_cache: HashCache = HashCache(None)
 
     @property
@@ -267,6 +289,9 @@ class SyntheticAdapter:
             repeated_stimuli=self.repeated_stimuli,
             subjects=tuple(range(1, self.n_subjects + 1)),
             extras={"synthetic": True, "complete_walk": True},
+            session_onset="cumulative",
+            target_name=None if self.target == "none" else "label",
+            target_level=None if self.target == "none" else self.label_level,
         )
 
     def manifest(self, root: Path | None = None) -> list[dict[str, Any]]:
@@ -308,7 +333,9 @@ class SyntheticAdapter:
         offset = rng.normal(scale=self.drift, size=(1, self.n_channels, 1))
 
         blocks: list[np.ndarray] = []
-        columns: dict[str, list[np.ndarray]] = {k: [] for k in ("subject", "session", "trial", "label", "onset")}
+        columns: dict[str, list[np.ndarray]] = {
+            k: [] for k in ("subject", "session", "trial", "label", "onset", "session_onset")
+        }
         for trial in range(1, self.n_trials + 1):
             labels = self._labels(subject, session, trial, rng)
             noise = rng.normal(scale=self.noise, size=(self.epochs_per_trial, self.n_channels, samples))
@@ -321,17 +348,24 @@ class SyntheticAdapter:
             columns["trial"].append(np.full(self.epochs_per_trial, trial))
             columns["label"].append(labels)
             columns["onset"].append(np.arange(self.epochs_per_trial) * self.epoch_sec)
+            columns["session_onset"].append(
+                ((trial - 1) * self.epochs_per_trial + np.arange(self.epochs_per_trial)) * self.epoch_sec
+            )
 
+        labels = np.concatenate(columns["label"])
         index = EpochIndex(
             subject_id=np.concatenate(columns["subject"]),
             session_id=np.concatenate(columns["session"]),
             trial_id=np.concatenate(columns["trial"]),
-            label=np.concatenate(columns["label"]),
+            label=labels,
             onset_sec=np.concatenate(columns["onset"]),
             label_level=self.label_level,
             fs=self.fs,
             label_names=self.label_names,
             hop_sec=self.epoch_sec,
+            session_onset_sec=np.concatenate(columns["session_onset"]),
+            target=None if self.target == "none" else labels.astype(np.float64),
+            target_name=None if self.target == "none" else "label",
         )
         return EpochSet(
             index=index,

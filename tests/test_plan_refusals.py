@@ -508,9 +508,9 @@ def test_a_custom_montage_whose_expect_n_disagrees_with_its_channels_is_refused_
         plan(resolved)
 
 
-def test_a_rereference_other_than_none_is_refused_at_resolve() -> None:
+def test_an_undefined_rereference_is_refused_at_resolve() -> None:
     with pytest.raises(SpecError, match="rereference"):
-        resolve_spec(synthetic_spec(montage={"id": "custom", "channels": ["CH0"], "rereference": "average"}))
+        resolve_spec(synthetic_spec(montage={"id": "custom", "channels": ["CH0"], "rereference": "common"}))
 
 
 # de_stft

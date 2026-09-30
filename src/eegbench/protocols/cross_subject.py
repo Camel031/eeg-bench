@@ -7,23 +7,31 @@ the training pool every second row; train_stride keeps that reproducible.
 """
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
 
 from eegbench.capabilities import Capabilities
 from eegbench.epochs import EpochIndex, LabelLevel
+from eegbench.errors import CapabilityError
 from eegbench.protocols.base import (
     Fold,
     SplitResult,
     canonical_ids,
+    checked_minimum,
     eligible_rows,
     exclusion_problems,
     missing_subjects,
     remaining_trials,
+    short_cell_problems,
+    short_cells,
+    short_cells_message,
 )
 from eegbench.registry import register
 from eegbench.values import NoneType
+
+INNER_SPLITS = ("subjects_by_seed",)
+"""Rules for the inner split; the one offered is the rule this protocol used before the rule was a parameter."""
 
 CROSS_SUBJECT_DOCS: dict[str, str] = {
     "subjects": (
@@ -51,6 +59,26 @@ CROSS_SUBJECT_DOCS: dict[str, str] = {
         "model seed, when the estimator needs an inner split. Must be at least 1; the inner "
         "split then needs this many plus two selected subjects in total."
     ),
+    "min_epochs_per_cell": (
+        "Fewest eligible epochs (those left after exclude_trials) that each (subject, session) "
+        "cell of a selected subject and session must hold; 0 sets no minimum. A short cell "
+        "refuses the run: before loading when the declared epochs per trial leave every cell "
+        "short, otherwise when the loaded data is split."
+    ),
+    "inner_split": (
+        "Rule that carves a validation split out of a fold's training rows when the estimator needs an "
+        "inner split. One rule is offered, the one this protocol has always used; naming it puts the rule "
+        "in the fingerprint."
+    ),
+}
+
+CROSS_SUBJECT_CHOICE_DOCS: dict[str, dict[Any, str]] = {
+    "inner_split": {
+        "subjects_by_seed": (
+            "Holds out inner_validation_subjects whole training subjects, picked at random from the model "
+            "seed."
+        ),
+    },
 }
 
 
@@ -63,10 +91,15 @@ CROSS_SUBJECT_DOCS: dict[str, str] = {
         "exclude_trials": [],
         "train_stride": 1,
         "inner_validation_subjects": 1,
+        "min_epochs_per_cell": 0,
+        "inner_split": "subjects_by_seed",
     },
     types={"subjects": (list, NoneType), "sessions": (list, NoneType)},
+    choices={"inner_split": INNER_SPLITS},
     canonical=lambda params: canonical_ids(params, ('subjects', 'sessions', 'exclude_trials')),
+    legacy={"min_epochs_per_cell": 0, "inner_split": "subjects_by_seed"},
     docs=CROSS_SUBJECT_DOCS,
+    choice_docs=CROSS_SUBJECT_CHOICE_DOCS,
 )
 class CrossSubject:
     """One fold per held-out subject; every other selected subject trains."""
@@ -83,7 +116,12 @@ class CrossSubject:
         exclude_trials: Sequence[int] = (),
         train_stride: int = 1,
         inner_validation_subjects: int = 1,
+        min_epochs_per_cell: int = 0,
+        inner_split: str = "subjects_by_seed",
     ) -> None:
+        if inner_split not in INNER_SPLITS:
+            raise ValueError(f"inner_split must be one of {INNER_SPLITS}, got {inner_split!r}")
+        self.inner_split_rule = inner_split
         if train_stride < 1:
             raise ValueError("train_stride must be at least 1")
         if inner_validation_subjects < 1:
@@ -93,6 +131,7 @@ class CrossSubject:
         self.exclude_trials = tuple(int(t) for t in exclude_trials or ())
         self.train_stride = int(train_stride)
         self.inner_validation_subjects = int(inner_validation_subjects)
+        self.min_epochs_per_cell = checked_minimum(min_epochs_per_cell)
 
     def grouping_level(self) -> LabelLevel:
         return LabelLevel.SUBJECT
@@ -111,6 +150,11 @@ class CrossSubject:
             if unknown:
                 problems.append(f"sessions {unknown} are not in this selection")
         problems += exclusion_problems("exclude_trials", self.exclude_trials, capabilities)
+        in_use = self._in_use(capabilities)
+        cells = [
+            (s, e) for s, e in capabilities.recordings if s in in_use and (self.sessions is None or e in self.sessions)
+        ]
+        problems += short_cell_problems(self.id, self.min_epochs_per_cell, capabilities, self.exclude_trials, cells)
         return problems
 
     def training_trial_ids(self, capabilities: Capabilities) -> list[int] | None:
@@ -122,6 +166,12 @@ class CrossSubject:
             eligible &= np.isin(index.session_id, self.sessions)
         subjects = self.subjects or tuple(int(s) for s in np.unique(index.subject_id))
         in_pool = np.isin(index.subject_id, subjects)
+        in_scope = in_pool & np.isin(index.session_id, self.sessions) if self.sessions else in_pool
+        short = short_cells(index, eligible, in_scope, self.min_epochs_per_cell)
+        if short:
+            raise CapabilityError(
+                f"{short_cells_message(self.id, self.min_epochs_per_cell, short)}; lower min_epochs_per_cell"
+            )
         folds: list[Fold] = []
         for subject in subjects:
             test = np.flatnonzero((index.subject_id == subject) & eligible)
@@ -145,8 +195,14 @@ class CrossSubject:
     def inner_split(
         self, index: EpochIndex, train_rows: np.ndarray, seed: int
     ) -> tuple[np.ndarray, np.ndarray]:
+        """The validation split the inner_split rule makes out of one fold's training rows."""
+        rules = {"subjects_by_seed": self._subjects_by_seed}
+        return rules[self.inner_split_rule](index, np.asarray(train_rows), seed)
+
+    def _subjects_by_seed(
+        self, index: EpochIndex, train_rows: np.ndarray, seed: int
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Hold out whole training subjects, chosen by the seed."""
-        train_rows = np.asarray(train_rows)
         subjects = np.unique(index.subject_id[train_rows])
         if len(subjects) <= self.inner_validation_subjects:
             raise ValueError("an inner split needs more training subjects than it holds out")
@@ -157,6 +213,11 @@ class CrossSubject:
         return train_rows[~is_held], train_rows[is_held]
 
     def inner_split_problems(self, capabilities: Capabilities) -> list[str]:
+        """What the inner_split rule needs of the dataset, checked before loading; dispatched as inner_split is."""
+        rules = {"subjects_by_seed": self._subjects_by_seed_problems}
+        return rules[self.inner_split_rule](capabilities)
+
+    def _subjects_by_seed_problems(self, capabilities: Capabilities) -> list[str]:
         if len(self._in_use(capabilities)) < self.inner_validation_subjects + 2:
             return [
                 "an inner split holds out whole training subjects, which needs at least "

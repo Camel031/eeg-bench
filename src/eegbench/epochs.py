@@ -11,6 +11,31 @@ The design document speaks of labels at the trial or block level. A block is a
 trial here: a dataset whose label changes per block (Dortmund's eyes-open and
 eyes-closed blocks) writes each block as a trial_id, and `LabelLevel("block")`
 is accepted as the trial level.
+
+Two optional index columns describe an epoch beyond its trial. stimulus_id
+names the stimulus the epoch belongs to, as text; an adapter that does not set
+it gets its trial id written as text, which is right whenever a trial id names
+the same stimulus in every recording (SEED's clips). The replayed-stimulus
+warning compares these ids, so a dataset whose trial numbers repeat but whose
+stimuli do not (every lane departure of a drive) is not flagged. session_onset_sec
+is the epoch's start in seconds since the start of its session recording,
+and NaN wherever the adapter cannot know it; NaN is the one representation of
+unknown, per row, so recordings with and without the information concatenate.
+Neither column is a spec field, and neither enters the record rows.
+
+A continuous target for the regression task (a reaction time, a sleepiness
+score) is a column of its own, target, float64 and finite on every epoch,
+named by target_name; both are None when the dataset offers none. It never
+goes through label, which stays an integer code, because casting a float
+label to int64 would truncate it without a word. The adapter's capabilities
+declare the level the target is constant within (target_level), which may
+differ from the label's; the regression task checks it once the epochs are
+loaded.
+
+A FeatureSet declares what its channel axis holds: electrodes (every feature
+of the earlier batches), or electrode pairs, as a covariance or its tangent
+vector puts there, named 'A~B'. The band axis then holds filter streams.
+Steps declare which kinds they accept, and the plan checks the two.
 """
 from __future__ import annotations
 
@@ -21,6 +46,8 @@ from typing import Any, Mapping
 import numpy as np
 
 _INDEX_COLUMNS = ("subject_id", "session_id", "trial_id", "label")
+CHANNEL_KINDS = ("electrode", "pair")
+"""What a FeatureSet's channel axis may hold: single electrodes, or electrode pairs."""
 
 
 class LabelLevel(str, Enum):
@@ -62,9 +89,14 @@ class EpochIndex:
     fs: float
     label_names: tuple[str, ...]
     hop_sec: float | None = None
+    stimulus_id: np.ndarray | None = None
+    session_onset_sec: np.ndarray | None = None
+    target: np.ndarray | None = None
+    target_name: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "label_names", tuple(self.label_names))
+        self._check_target()
         if self.hop_sec is not None:
             object.__setattr__(self, "hop_sec", float(self.hop_sec))
             if self.hop_sec <= 0:
@@ -74,9 +106,15 @@ class EpochIndex:
         for name in _INDEX_COLUMNS:
             object.__setattr__(self, name, np.asarray(getattr(self, name), dtype=np.int64))
         object.__setattr__(self, "onset_sec", np.asarray(self.onset_sec, dtype=np.float64))
+        object.__setattr__(self, "stimulus_id", _stimulus_ids(self.stimulus_id, self.trial_id))
+        if self.session_onset_sec is None:
+            object.__setattr__(self, "session_onset_sec", np.full(len(self.subject_id), np.nan))
+        else:
+            object.__setattr__(self, "session_onset_sec", np.asarray(self.session_onset_sec, dtype=np.float64))
 
         n = len(self.subject_id)
-        for name in _INDEX_COLUMNS[1:] + ("onset_sec",):
+        optional = ("target",) if self.target is not None else ()
+        for name in _INDEX_COLUMNS[1:] + ("onset_sec", "stimulus_id", "session_onset_sec") + optional:
             column = getattr(self, name)
             if column.ndim != 1 or len(column) != n:
                 raise ValueError(
@@ -85,6 +123,14 @@ class EpochIndex:
                 )
         if self.fs <= 0:
             raise ValueError(f"fs must be positive, got {self.fs}")
+        if n and (self.stimulus_id == "").any():
+            raise ValueError("stimulus_id holds an empty stimulus id; every epoch needs a non-empty one")
+        known = self.session_onset_sec[~np.isnan(self.session_onset_sec)]
+        if len(known) and (not np.isfinite(known).all() or known.min() < 0):
+            raise ValueError(
+                "session_onset_sec must be seconds since the session recording started (at least 0), or NaN "
+                f"where unknown; got values from {known.min()} to {known.max()}"
+            )
         if len(self.label_names) == 0:
             raise ValueError("label_names must not be empty")
         if n and (self.label.min() < 0 or self.label.max() >= len(self.label_names)):
@@ -93,6 +139,27 @@ class EpochIndex:
                 f"{self.label.min()}..{self.label.max()}"
             )
         self._check_label_level()
+
+    def _check_target(self) -> None:
+        """The target as a float64 column with its name, or neither; a value that is not finite is refused."""
+        if self.target is None:
+            if self.target_name is not None:
+                raise ValueError(f"target_name {self.target_name!r} is given without target values")
+            return
+        if not isinstance(self.target_name, str) or not self.target_name:
+            raise ValueError("a target needs a non-empty target_name saying what it measures")
+        try:
+            target = np.asarray(self.target, dtype=np.float64)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"target must hold numbers, got {error}") from None
+        if target.ndim != 1:
+            raise ValueError(f"target must be one value per epoch, got shape {target.shape}")
+        if not np.isfinite(target).all():
+            raise ValueError(
+                f"target '{self.target_name}' holds {int((~np.isfinite(target)).sum())} value(s) that are not "
+                "finite; every epoch of a dataset with a target needs a finite value"
+            )
+        object.__setattr__(self, "target", target)
 
     def _check_label_level(self) -> None:
         columns = self.label_level.grouping_columns
@@ -145,6 +212,9 @@ class EpochIndex:
             trial_id=self.trial_id[rows],
             label=self.label[rows],
             onset_sec=self.onset_sec[rows],
+            stimulus_id=self.stimulus_id[rows],
+            session_onset_sec=self.session_onset_sec[rows],
+            target=None if self.target is None else self.target[rows],
         )
 
     def recording_key(self) -> np.ndarray:
@@ -193,14 +263,23 @@ class EpochSet:
 
 @dataclass(frozen=True)
 class FeatureSet:
-    """Feature-level epochs: (epochs, channels, bands)."""
+    """Feature-level epochs: (epochs, channels, bands).
+
+    channel_kind names what the channel axis holds, one of CHANNEL_KINDS:
+    electrode, or pair for features indexed by electrode pairs.
+    """
 
     index: EpochIndex
     x: np.ndarray
     ch_names: tuple[str, ...]
     band_names: tuple[str, ...]
+    channel_kind: str = "electrode"
 
     def __post_init__(self) -> None:
+        if self.channel_kind not in CHANNEL_KINDS:
+            raise ValueError(
+                f"channel_kind {self.channel_kind!r} is not one of {', '.join(CHANNEL_KINDS)}"
+            )
         object.__setattr__(self, "ch_names", tuple(self.ch_names))
         object.__setattr__(self, "band_names", tuple(self.band_names))
         object.__setattr__(self, "x", np.asarray(self.x, dtype=np.float64))
@@ -223,6 +302,11 @@ class FeatureSet:
 
     def with_values(self, x: np.ndarray, band_names: tuple[str, ...] | None = None) -> "FeatureSet":
         return replace(self, x=x, band_names=band_names or self.band_names)
+
+    def select(self, rows: np.ndarray) -> "FeatureSet":
+        """The given rows, in the given order, with their index rows; names and channel kind are kept."""
+        rows = np.asarray(rows, dtype=np.int64)
+        return replace(self, index=self.index.select(rows), x=self.x[rows])
 
 
 @dataclass(frozen=True)
@@ -262,6 +346,11 @@ def concat_indexes(parts: "list[EpochIndex]") -> EpochIndex:
             raise ValueError(f"label levels differ: {first.label_level} and {part.label_level}")
         if part.hop_sec != first.hop_sec:
             raise ValueError(f"epoch spacings differ: {first.hop_sec} and {part.hop_sec}")
+        if (part.target is None) != (first.target is None) or part.target_name != first.target_name:
+            raise ValueError(
+                f"recordings disagree on the target: {first.target_name!r} and {part.target_name!r}, each with or "
+                "without values"
+            )
     return EpochIndex(
         hop_sec=first.hop_sec,
         subject_id=np.concatenate([p.subject_id for p in parts]),
@@ -272,7 +361,24 @@ def concat_indexes(parts: "list[EpochIndex]") -> EpochIndex:
         label_level=first.label_level,
         fs=first.fs,
         label_names=first.label_names,
+        stimulus_id=np.concatenate([p.stimulus_id for p in parts]),
+        session_onset_sec=np.concatenate([p.session_onset_sec for p in parts]),
+        target=None if first.target is None else np.concatenate([p.target for p in parts]),
+        target_name=first.target_name,
     )
+
+
+def _stimulus_ids(given: Any, trial_id: np.ndarray) -> np.ndarray:
+    """Stimulus ids as a text column: the given text or integers, or the trial ids written as text."""
+    if given is None:
+        values, inverse = np.unique(trial_id, return_inverse=True)
+        return np.array([str(value) for value in values], dtype=str)[inverse.reshape(-1)]
+    column = np.asarray(given)
+    if column.dtype.kind == "U":
+        return column
+    if column.dtype.kind in "iu" or (column.dtype.kind == "O" and all(isinstance(v, str) for v in column.ravel())):
+        return column.astype(str)
+    raise ValueError(f"stimulus_id must hold text or integers, got an array of dtype {column.dtype}")
 
 
 def concat_feature_sets(parts: "list[FeatureSet]") -> FeatureSet:
@@ -281,6 +387,10 @@ def concat_feature_sets(parts: "list[FeatureSet]") -> FeatureSet:
         raise ValueError("nothing to concatenate")
     first = parts[0]
     for part in parts[1:]:
+        if part.channel_kind != first.channel_kind:
+            raise ValueError(
+                f"recordings disagree on channel kinds: {first.channel_kind} and {part.channel_kind}"
+            )
         if part.ch_names != first.ch_names:
             raise ValueError("recordings disagree on channel names")
         if part.band_names != first.band_names:
@@ -290,4 +400,5 @@ def concat_feature_sets(parts: "list[FeatureSet]") -> FeatureSet:
         x=np.concatenate([p.x for p in parts]),
         ch_names=first.ch_names,
         band_names=first.band_names,
+        channel_kind=first.channel_kind,
     )

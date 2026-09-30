@@ -807,11 +807,46 @@ def _print_result(name: str, result: ResultRecord, out: Path) -> None:
     decision = result.statistics.get("decision")
     if decision:
         print(f"decision     {decision['branch']}")
+    for cid, block in result.controls.items():
+        print(f"control      {_control_line(cid, block)}")
     print(f"causal       {result.derived['causal']}   fold_safe {result.derived['fold_safe']}")
     print(f"coverage     {result.derived['coverage_fraction']:.3f}")
     for warning in result.warnings:
         print(f"warning      {warning}")
     print(f"saved        {out}")
+
+
+def _control_line(cid: str, block: Mapping[str, Any]) -> str:
+    """One line per enabled control arm or diagnostic: what it measured, next to what it is compared with."""
+    point = block.get("application_point")
+    if point == "diagnostic":
+        per_seed = [entry for entry in (block.get("per_control_seed") or {}).values() if isinstance(entry, Mapping)]
+        accuracies = [entry["accuracy"] for entry in per_seed if isinstance(entry.get("accuracy"), (int, float))]
+        line = f"{cid} (diagnostic) over {len(per_seed)} control seed(s)"
+        if accuracies:
+            line += f": accuracy {sum(accuracies) / len(accuracies):.4f}"
+        if isinstance(block.get("chance"), (int, float)):
+            line += f", chance {block['chance']:.4f}"
+        return line
+    summary = block.get("summary") or {}
+    draws = list(block.get("draws") or [])
+    undefined = list(block.get("undefined_draws") or [])
+    value = summary.get("value")
+    shown = "undefined" if value is None else f"{value:.4f}"
+    line = (
+        f"{cid} ({point}): {summary.get('metric', 'value')} {shown} over {len(draws) - len(undefined)} draw(s)"
+        f"{f', {len(undefined)} undefined' if undefined else ''}"
+    )
+    paired = block.get("paired") or {}
+    if isinstance(paired.get("mean"), (int, float)):
+        line += f", primary minus arm {paired['mean']:.4f}"
+        interval = paired.get("interval")
+        if isinstance(interval, list) and len(interval) == 2 and all(isinstance(v, (int, float)) for v in interval):
+            line += f" [{interval[0]:.4f}, {interval[1]:.4f}]"
+    null = block.get("refit_null") or {}
+    if isinstance(null.get("p_value"), (int, float)) and isinstance(null.get("p_floor"), (int, float)):
+        line += f", refit P {null['p_value']:.4f} (floor {null['p_floor']:.4f})"
+    return line
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -821,11 +856,16 @@ def _check(args: argparse.Namespace) -> int:
     p = plan(spec, data_roots=dict(args.data_root))
     print(f"ok: {p.capabilities.describe()}")
     print(f"protocol {p.protocol.id}, task {p.task.id}, estimator {p.estimator.id}")
-    print(f"model seeds {list(p.model_seeds)}, control seeds {list(p.control_seeds)}")
+    arm_draws = f", control arm draws {list(p.arm_seeds)}" if p.arm_seeds else ""
+    print(f"model seeds {list(p.model_seeds)}, control seeds {list(p.control_seeds)}{arm_draws}")
+    manifest = p.fingerprint.fields["data.manifest"]
     print(
         f"record keys: experiment {p.fingerprint.experiment}, run {p.fingerprint.run}, "
-        f"data manifest {p.fingerprint.fields['data.manifest']}"
+        f"data manifest {manifest}"
     )
+    # Quoted, because YAML reads a digest made only of digits as a number.
+    print("to refuse any other data, paste under execution:")
+    print(f'  expected_data_manifest: "{manifest}"')
     for warning in p.warnings:
         print(f"warning: {warning}")
     return 0

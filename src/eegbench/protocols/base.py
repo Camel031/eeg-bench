@@ -17,13 +17,17 @@ A protocol declares what the rest of the system reasons from:
 - inner_split and inner_split_problems: how it carves a validation split out
   of one fold's training rows, disjoint at the same grouping, for estimators
   that need one, and what stops it from doing so on a dataset. The estimator
-  only declares the need; the protocol is responsible for the split.
+  only declares the need; the protocol is responsible for the split. Each
+  built-in protocol that makes one names its rule in its inner_split
+  parameter, so the rule is part of the fingerprint.
 
 split returns the folds together with notes about anything it skipped, so a
 fold that silently disappears is no longer possible.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Iterator, Protocol, Sequence, runtime_checkable
 
@@ -168,3 +172,111 @@ def remaining_trials(capabilities: Capabilities, removed: Sequence[int]) -> list
         return None
     gone = set(removed)
     return [trial for trial in capabilities.trial_ids if trial not in gone]
+
+
+def checked_minimum(value: Any) -> int:
+    """min_epochs_per_cell as a whole number of at least 0."""
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise TypeError(f"min_epochs_per_cell must be a whole number, got {value!r}")
+    if value < 0:
+        raise ValueError(f"min_epochs_per_cell must be at least 0 (0 sets no minimum), got {value}")
+    return int(value)
+
+
+def short_cell_problems(
+    protocol_id: str,
+    minimum: int,
+    capabilities: Capabilities,
+    exclude_trials: Sequence[int],
+    cells: Sequence[tuple[int, int]],
+) -> list[str]:
+    """A min_epochs_per_cell no (subject, session) cell can reach, judged from the declared epochs per trial.
+
+    No cell holds more eligible epochs than the trials left after exclude_trials
+    times the longest trial, so when that falls short every cell is short, and
+    skipping the short subjects would leave none: the plan refuses whatever the
+    protocol's short-subject policy. A minimum between that bound and the one
+    the shortest trial gives cannot be decided here and is checked by split on
+    the loaded index. cells names the (subject, session) cells the protocol uses.
+    """
+    if minimum <= 0 or capabilities.max_epochs_per_trial is None:
+        return []
+    trials = remaining_trials(capabilities, exclude_trials)
+    if not trials:
+        return []
+    most = capabilities.max_epochs_per_trial * len(trials)
+    if most >= minimum:
+        return []
+    named = ", ".join(f"subject {s} session {e}" for s, e in cells[:4]) or "every cell"
+    if len(cells) > 4:
+        named += f" and {len(cells) - 4} more"
+    return [
+        f"{protocol_id} min_epochs_per_cell is {minimum}, but a (subject, session) cell holds at most {most} "
+        f"eligible epochs ({len(trials)} trial(s) after exclude_trials, at most {capabilities.max_epochs_per_trial} "
+        f"epochs each), so every cell is short ({named}); lower min_epochs_per_cell or exclude fewer trials"
+    ]
+
+
+_PLANNING_SKELETON: ContextVar[bool] = ContextVar("planning_skeleton", default=False)
+
+
+@contextmanager
+def planning_skeleton() -> Iterator[None]:
+    """Mark the code inside as working on the plan's skeleton, the index of one row per trial.
+
+    The runner enters it around splitting and laying out the skeleton before
+    loading. Its rows stand for trials, not epochs, so a count of epochs cannot
+    be taken from it; the plan checks such counts against the declared epochs
+    per trial instead (short_cell_problems).
+    """
+    token = _PLANNING_SKELETON.set(True)
+    try:
+        yield
+    finally:
+        _PLANNING_SKELETON.reset(token)
+
+
+def in_planning_skeleton() -> bool:
+    """True inside planning_skeleton(): the index being split or laid out is the plan's skeleton."""
+    return _PLANNING_SKELETON.get()
+
+
+def short_cells(
+    index: EpochIndex, counted: np.ndarray, in_scope: np.ndarray, minimum: int
+) -> dict[int, list[tuple[int, int]]]:
+    """Per subject, the (session, eligible epochs) of every cell holding fewer than minimum eligible epochs.
+
+    A cell is a (subject, session) with a row in in_scope, which must depend on
+    the subject and session alone, and counted marks the rows that count toward
+    it. Nothing is checked when minimum is 0 or inside planning_skeleton().
+    """
+    if minimum <= 0 or in_planning_skeleton():
+        return {}
+    keys = np.stack([index.subject_id[in_scope], index.session_id[in_scope]], axis=1)
+    cells, cell_of = np.unique(keys, axis=0, return_inverse=True)
+    counts = np.bincount(cell_of.reshape(-1), weights=counted[in_scope].astype(np.float64), minlength=len(cells))
+    short: dict[int, list[tuple[int, int]]] = {}
+    for (subject, session), n in zip(cells, counts):
+        if n < minimum:
+            short.setdefault(int(subject), []).append((int(session), int(n)))
+    return short
+
+
+def short_cells_message(protocol_id: str, minimum: int, short: dict[int, list[tuple[int, int]]]) -> str:
+    """The refusal naming the cells below min_epochs_per_cell."""
+    cells = [f"subject {s} session {e} has {n}" for s in sorted(short) for e, n in short[s]]
+    named = "; ".join(cells[:4]) + (f"; and {len(cells) - 4} more cell(s)" if len(cells) > 4 else "")
+    return (
+        f"{protocol_id} min_epochs_per_cell is {minimum}, and {len(cells)} (subject, session) cell(s) hold fewer "
+        f"eligible epochs: {named}"
+    )
+
+
+def short_cell_notes(minimum: int, short: dict[int, list[tuple[int, int]]]) -> list[str]:
+    """One note per subject left out for a cell below min_epochs_per_cell."""
+    return [
+        f"subject {s} was skipped: "
+        + "; ".join(f"session {e} has {n} eligible epoch(s)" for e, n in short[s])
+        + f", fewer than min_epochs_per_cell {minimum}"
+        for s in sorted(short)
+    ]

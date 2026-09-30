@@ -11,7 +11,17 @@ canonical form is what gets hashed, so two spellings of one configuration are
 one run, and editing the table behind a name moves the fingerprint.
 
 The causal and fold_safe flags are declared once, at registration. A class
-that also carries them as attributes must agree, or registration fails.
+that also carries them as attributes must agree, or registration fails. So is
+fold_fitted (default False): a contrasts, smoother or baseline step that the
+runner fits inside each fold (eegbench.fitting). A flag may be a function of
+the resolved parameters.
+
+A component may take other components as parameters: `nested` maps such a
+parameter to the kind of component it names. Its value is written as a
+mapping with an id (or as the id alone) and is resolved, defaults filled,
+through the same registry, and the factory receives the built component. The
+flags of a component with nested parameters, when they are functions, are
+called with the parameters and, second, the nested components' own flags.
 
 A component may also declare `legacy` values: what a parameter was, in
 effect, before the parameter existed. Comparing with a record written before
@@ -72,8 +82,11 @@ class Component:
     legacy: Mapping[str, Any] = field(default_factory=dict)
     docs: Mapping[str, str] = field(default_factory=dict)
     choice_docs: Mapping[str, Mapping[Any, str]] = field(default_factory=dict)
+    fold_fitted: FlagDeclaration = False
+    nested: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "nested", dict(self.nested))
         object.__setattr__(self, "defaults", dict(self.defaults))
         object.__setattr__(self, "legacy", dict(self.legacy))
         object.__setattr__(self, "types", dict(self.types))
@@ -106,6 +119,8 @@ class Registry:
         legacy: Mapping[str, Any] | None = None,
         docs: Mapping[str, str] | None = None,
         choice_docs: Mapping[str, Mapping[Any, str]] | None = None,
+        fold_fitted: FlagDeclaration = False,
+        nested: Mapping[str, str] | None = None,
     ) -> Component:
         if kind not in COMPONENT_KINDS:
             raise ValueError(f"unknown component kind '{kind}'; kinds are: {', '.join(COMPONENT_KINDS)}")
@@ -140,7 +155,14 @@ class Registry:
             unknown_values = [value for value in values if value not in offered]
             if unknown_values:
                 raise ValueError(f"{kind} '{id}' describes value(s) {unknown_values} that '{name}' does not offer")
-        for flag, declared in (("causal", causal), ("fold_safe", fold_safe)):
+        nested = dict(nested or {})
+        unknown_nested = sorted(set(nested) - set(defaults))
+        if unknown_nested:
+            raise ValueError(f"{kind} '{id}' nests undeclared parameter(s): {', '.join(unknown_nested)}")
+        bad_kinds = sorted(name for name, nested_kind in nested.items() if nested_kind not in COMPONENT_KINDS)
+        if bad_kinds:
+            raise ValueError(f"{kind} '{id}' nests parameter(s) {', '.join(bad_kinds)} of an unknown kind")
+        for flag, declared in (("causal", causal), ("fold_safe", fold_safe), ("fold_fitted", fold_fitted)):
             attribute = getattr(factory, flag, None) if isinstance(factory, type) else None
             if attribute is not None and not callable(declared) and attribute != declared:
                 raise ValueError(
@@ -151,6 +173,7 @@ class Registry:
             kind=kind, id=id, factory=factory, defaults=defaults, types=dict(types or {}),
             choices=dict(choices or {}), causal=causal, fold_safe=fold_safe, uses_seed=uses_seed,
             aliases=aliases, canonical=canonical, doc=doc, legacy=legacy, docs=docs, choice_docs=choice_docs,
+            fold_fitted=fold_fitted, nested=nested,
         )
         self._components[(kind, id)] = component
         return component
@@ -203,18 +226,44 @@ class Registry:
                 types=component.types.get(name),
                 choices=component.choices.get(name),
             )
+        for name, nested_kind in component.nested.items():
+            resolved[name] = self._resolve_nested(f"{label} parameter '{name}'", nested_kind, resolved[name])
         if component.canonical is not None:
             resolved = plain(_guarded(label, component.canonical, resolved))
         return resolved
 
+    def _resolve_nested(self, label: str, kind: str, value: Any) -> dict[str, Any]:
+        """A nested component written as {id: ..., params} or as its id alone, resolved and constructed once."""
+        if isinstance(value, str):
+            value = {"id": value}
+        if not isinstance(value, Mapping) or "id" not in value:
+            raise SpecError(f"{label} must name a {kind} component with id, got {value!r}")
+        nested_id = str(value["id"])
+        params = {k: v for k, v in value.items() if k != "id"}
+        try:
+            resolved = self.resolve_params(kind, nested_id, params)
+            self.validate(kind, nested_id, resolved)
+        except SpecError as error:
+            raise SpecError(f"{label}: {error}") from error
+        return {"id": nested_id, **resolved}
+
+    def _construct(self, component: Component, params: Mapping[str, Any]) -> Any:
+        """The component built from resolved parameters, each nested parameter built into its component."""
+        arguments = dict(params)
+        for name, nested_kind in component.nested.items():
+            value = dict(arguments[name])
+            nested = self.get(nested_kind, str(value.pop("id")))
+            arguments[name] = self._construct(nested, value)
+        return component.factory(**arguments)
+
     def validate(self, kind: str, id: str, params: Mapping[str, Any]) -> None:
         """Construct the component once so its own checks run at parse time."""
         component = self.get(kind, id)
-        _guarded(f"{kind} '{id}'", lambda p: component.factory(**p), dict(params))
+        _guarded(f"{kind} '{id}'", lambda p: self._construct(component, p), dict(params))
 
     def build(self, kind: str, id: str, params: Mapping[str, Any] | None = None) -> Any:
         component = self.get(kind, id)
-        return component.factory(**self.resolve_params(kind, id, params))
+        return self._construct(component, self.resolve_params(kind, id, params))
 
 
 def _guarded(label: str, function: Callable[[dict[str, Any]], Any], params: dict[str, Any]) -> Any:
@@ -246,6 +295,8 @@ def register(
     legacy: Mapping[str, Any] | None = None,
     docs: Mapping[str, str] | None = None,
     choice_docs: Mapping[str, Mapping[Any, str]] | None = None,
+    fold_fitted: FlagDeclaration = False,
+    nested: Mapping[str, str] | None = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorator form used by the built-in components."""
 
@@ -255,6 +306,7 @@ def register(
             kind, id, factory, defaults=defaults, types=types, choices=choices, causal=causal,
             fold_safe=fold_safe, uses_seed=uses_seed, aliases=aliases, canonical=canonical,
             doc=doc or (first_line[0] if first_line else ""), legacy=legacy, docs=docs, choice_docs=choice_docs,
+            fold_fitted=fold_fitted, nested=nested,
         )
         return factory
 

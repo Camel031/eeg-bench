@@ -367,8 +367,19 @@ def test_the_forest_records_every_sklearn_parameter_not_only_the_declared_ones()
 
 def test_every_registered_component_resolves_with_its_own_defaults() -> None:
     """A registered component whose defaults do not survive resolution is dead on arrival."""
-    for kind in ("montage", "features", "baseline", "smoother", "assembly"):
+    for kind in ("montage", "features", "contrasts", "baseline", "smoother", "assembly", "fold_step"):
         for cid in REGISTRY.available(kind):
-            if cid == "custom":
+            if cid in ("custom", "reference_channel", "leace"):
                 continue
-            REGISTRY.resolve_params(kind, cid, {})
+            REGISTRY.validate(kind, cid, REGISTRY.resolve_params(kind, cid, {}))
+
+
+@pytest.mark.parametrize(
+    ("kind", "cid", "needed"),
+    [("montage", "custom", "channels"), ("baseline", "reference_channel", "channel"), ("fold_step", "leace", "concept")],
+)
+def test_the_components_left_out_of_the_defaults_loop_refuse_their_defaults_for_the_parameter_they_need(
+    kind: str, cid: str, needed: str
+) -> None:
+    with pytest.raises(SpecError, match=needed):
+        REGISTRY.validate(kind, cid, REGISTRY.resolve_params(kind, cid, {}))

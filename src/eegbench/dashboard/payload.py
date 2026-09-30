@@ -157,6 +157,15 @@ def _record(record_id: str, path: Path, record: ResultRecord, group: str, regist
         "task_spec": jsonable(dict(record.spec.get("task", {}))),
         "folds": folds,
         "unavailable": unavailable,
+        "controls": _controls(record),
+    }
+
+
+def _controls(record: ResultRecord) -> dict[str, Any]:
+    """Each enabled control's record block without its fold records, which only verify and rescoring read."""
+    return {
+        str(cid): {str(key): jsonable(value) for key, value in dict(block).items() if key != "folds"}
+        for cid, block in record.controls.items()
     }
 
 

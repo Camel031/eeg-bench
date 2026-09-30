@@ -9,7 +9,8 @@ system can own:
   never disagree.
 - Inside a group each pair shows its axis differences and the numbers. A
   difference of headline values is reported only when both records hold fold
-  records and ran the same seeds; per-run differences are listed then too.
+  records and ran the same seeds (model, control and pair seeds); per-run
+  differences are listed then too.
 - A clash is two records with the same experiment key, the same data and the
   same seeds, both holding folds, and different numbers.
 - A paired interval is offered only when both sides score the same units under
@@ -176,8 +177,10 @@ def _numbers(pair: PairReport, left: ResultRecord, right: ResultRecord) -> None:
 
 
 def _same_seeds(left: ResultRecord, right: ResultRecord) -> bool:
-    return values_equal(left.derived.get("model_seeds"), right.derived.get("model_seeds")) and values_equal(
-        left.derived.get("control_seeds"), right.derived.get("control_seeds")
+    """Whether both records ran the same model, control and pair seeds; a record without pair seeds has none."""
+    return all(
+        values_equal(left.derived.get(name), right.derived.get(name))
+        for name in ("model_seeds", "control_seeds", "pair_seeds")
     )
 
 

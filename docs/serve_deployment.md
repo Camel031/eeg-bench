@@ -745,7 +745,7 @@ decides before it knows which account is calling, so a share per account is a ch
 number to tune; it is in `docs/backlog.md`. It shows in the service log as a run of busy refusals.
 
 The SSH forward has never been made, so no browser has ever reached this service in server mode. The Chrome page
-check runs 69 checks, all of them against a port on `127.0.0.1`. Thirteen are server-mode checks, and none of them
+check runs 73 checks, all of them against a port on `127.0.0.1`. Thirteen are server-mode checks, and none of them
 talks to a Unix socket: the check intercepts the page's own requests and answers `/api/session` and `/api/jobs`
 itself, with a mode of `server`, an account, the queue's limits and jobs belonging to two accounts, letting
 everything else through to a real local-mode service. What those thirteen show is that the page draws and sends

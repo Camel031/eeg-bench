@@ -34,7 +34,10 @@ log = get_logger("record")
 
 SCHEMA_VERSION = 3
 REQUIRED_KEYS = ("schema_version", "spec", "fingerprint", "summary", "folds", "content_digest")
-MAPPING_KEYS = ("spec", "fingerprint", "summary", "statistics", "derived", "data", "environment", "timing", "stream_orders")
+MAPPING_KEYS = (
+    "spec", "fingerprint", "summary", "statistics", "derived", "data", "environment", "timing", "stream_orders",
+    "controls",
+)
 LIST_KEYS = ("folds", "warnings")
 
 
@@ -44,7 +47,11 @@ class FoldMeta:
 
     groups carries the subject, session and trial of every training row.
     inner_split, when present, was produced by the protocol and already passed
-    the same shortcut check as the outer split.
+    the same shortcut check as the outer split. n_jobs, device and num_workers
+    are the run's execution settings; num_workers is how many data-loading
+    worker processes the estimator may start (0 loads in the fitting process).
+    channel_kind says what ch_names name: electrodes, or electrode pairs
+    ('A~B') when the features are indexed by pairs.
     """
 
     fold_id: str
@@ -60,11 +67,25 @@ class FoldMeta:
     ch_names: tuple[str, ...] = ()
     band_names: tuple[str, ...] = ()
     column_names: tuple[str, ...] = ()
+    num_workers: int = 0
+    channel_kind: str = "electrode"
 
 
 @dataclass
 class FoldRecord:
-    """One fit and its per-unit outputs."""
+    """One fit and its per-unit outputs.
+
+    representation holds, for a run with a fold-fitted representation step,
+    what that step fitted for this fold, by section: its id, fit_scope, the
+    recordings of its pool, its small fitted values and a digest of its fitted
+    arrays (eegbench.fitting.fitted_digest). It is written only when not
+    empty, so an older fold record reads back with an empty mapping.
+
+    pair_seed is the seeds.pair value a verification task drew this fold
+    record's pairs with (pairs: sampled); each pair seed writes its own fold
+    record. It is written only when not None, so an older fold record reads
+    back with None.
+    """
 
     fold_id: str
     train: Mapping[str, Any]
@@ -76,6 +97,8 @@ class FoldRecord:
     control_seed: int | None = None
     meta: Mapping[str, Any] = field(default_factory=dict)
     kind: str = "classification"
+    representation: Mapping[str, Any] = field(default_factory=dict)
+    pair_seed: int | None = None
 
     def scored_mask(self) -> np.ndarray:
         scored = self.rows.get("scored")
@@ -85,7 +108,7 @@ class FoldRecord:
         return np.asarray(scored, dtype=bool)
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        payload = {
             "fold_id": self.fold_id,
             "kind": self.kind,
             "train": jsonable(self.train),
@@ -97,9 +120,17 @@ class FoldRecord:
             "control_seed": None if self.control_seed is None else int(self.control_seed),
             "meta": jsonable(self.meta),
         }
+        if self.representation:
+            payload["representation"] = jsonable(self.representation)
+        if self.pair_seed is not None:
+            payload["pair_seed"] = int(self.pair_seed)
+        return payload
 
     @classmethod
     def from_json(cls, payload: Mapping[str, Any]) -> "FoldRecord":
+        representation = payload.get("representation", {})
+        if not isinstance(representation, Mapping):
+            raise TypeError("its representation is not a mapping")
         return cls(
             fold_id=payload["fold_id"],
             train=payload["train"],
@@ -111,12 +142,32 @@ class FoldRecord:
             control_seed=payload.get("control_seed"),
             meta=payload.get("meta", {}),
             kind=payload.get("kind", "classification"),
+            representation=dict(representation),
+            pair_seed=_pair_seed(payload.get("pair_seed")),
         )
+
+
+def _pair_seed(value: Any) -> int | None:
+    """A fold record's pair seed as read back: None or an integer; a bool or any other type is malformed."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"its pair_seed {value!r} is not an integer")
+    return int(value)
 
 
 @dataclass
 class ResultRecord:
-    """Everything needed to compare this run against another one later."""
+    """Everything needed to compare this run against another one later.
+
+    controls maps an enabled control arm or diagnostic to what it did: its
+    application_point and its own fields, and for a control arm its draws,
+    undefined_draws, summary, paired (each arm run against the main run it is
+    paired with, primary minus arm) and folds, the arm's complete fold records,
+    kept apart from the main folds so no statistic, comparison or verification
+    of the main result reads them. It is written only when not empty, so a record without
+    it reads back with an empty mapping.
+    """
 
     spec: Mapping[str, Any]
     fingerprint: Mapping[str, Any]
@@ -130,6 +181,7 @@ class ResultRecord:
     data: Mapping[str, Any] = field(default_factory=dict)
     timing: Mapping[str, Any] = field(default_factory=dict)
     schema_version: int = SCHEMA_VERSION
+    controls: Mapping[str, Any] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         payload = {
@@ -146,6 +198,8 @@ class ResultRecord:
             "stream_orders": jsonable(self.stream_orders),
             "folds": [fold.to_json() for fold in self.folds],
         }
+        if self.controls:
+            payload["controls"] = _controls_to_json(self.controls)
         payload["content_digest"] = content_digest(payload)
         return payload
 
@@ -198,13 +252,43 @@ class ResultRecord:
             folds = [FoldRecord.from_json(fold) for fold in payload["folds"]]
         except (AttributeError, KeyError, TypeError, ValueError) as error:
             raise RecordError(f"{path} has a malformed fold record: {error}") from error
+        controls = _controls_from_json(payload.get("controls", {}), path)
         return cls(
             spec=payload["spec"], fingerprint=payload["fingerprint"], folds=folds, summary=payload["summary"],
             derived=payload.get("derived", {}), environment=payload.get("environment", {}),
             warnings=tuple(payload.get("warnings", [])), statistics=payload.get("statistics", {}),
             stream_orders=payload.get("stream_orders", {}), data=payload.get("data", {}),
-            timing=payload.get("timing", {}), schema_version=version,
+            timing=payload.get("timing", {}), schema_version=version, controls=controls,
         )
+
+
+def _controls_to_json(controls: Mapping[str, Any]) -> dict[str, Any]:
+    """The controls block as plain JSON, each control arm's fold records written as the main ones are."""
+    out = {}
+    for cid, block in controls.items():
+        out[str(cid)] = {
+            str(key): [fold.to_json() for fold in value] if key == "folds" else jsonable(value)
+            for key, value in block.items()
+        }
+    return out
+
+
+def _controls_from_json(payload: Any, path: Path) -> dict[str, Any]:
+    """The controls block read back, each control arm's folds as FoldRecord; any other shape is a RecordError."""
+    controls: dict[str, Any] = {}
+    for cid, block in payload.items():
+        if not isinstance(block, Mapping):
+            raise RecordError(f"{path} has a malformed control block: controls.{cid} is not a mapping")
+        block = dict(block)
+        if "folds" in block:
+            try:
+                if not isinstance(block["folds"], list):
+                    raise TypeError("its folds are not a list")
+                block["folds"] = [FoldRecord.from_json(fold) for fold in block["folds"]]
+            except (AttributeError, KeyError, TypeError, ValueError) as error:
+                raise RecordError(f"{path} has a malformed control block: controls.{cid}: {error}") from error
+        controls[str(cid)] = block
+    return controls
 
 
 def spec_fingerprint_problem(spec: Mapping[str, Any], fields: Mapping[str, Any]) -> str | None:

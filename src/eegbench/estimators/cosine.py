@@ -99,5 +99,13 @@ class FittedCosine:
         p = p / np.maximum(np.linalg.norm(p, axis=1, keepdims=True), 1e-12)
         return p @ t.T
 
+    def score_pairs(self, templates: np.ndarray, probes: np.ndarray) -> np.ndarray:
+        """The cosine of each probe with the template in the same row; score's matching entries up to rounding."""
+        t = np.asarray(templates, dtype=float)
+        p = self._prepare(probes)
+        t = t / np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-12)
+        p = p / np.maximum(np.linalg.norm(p, axis=1, keepdims=True), 1e-12)
+        return np.einsum("ij,ij->i", p, t)
+
     def effective_params(self) -> dict[str, Any]:
         return {"id": CosineScorer.id, "center": self.center, "n_training_rows": self.n_training}

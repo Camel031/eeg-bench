@@ -56,12 +56,22 @@ class Task(Protocol):
     def fold_values(self, records: Sequence[FoldRecord]) -> list[dict[str, Any]]: ...
 
     def permutation_problems(
-        self, unit: str, label_level: LabelLevel | None = None
-    ) -> list[str]: ...
+        self, unit: str, label_level: LabelLevel | None = None, *, subject: str = "label_permutation_null",
+        remedy: str | None = None,
+    ) -> list[str]:
+        """Why the labels cannot be permuted with unit.
+
+        subject names what permutes them in the messages (the statistics null,
+        or a control such as random_labels), and remedy, when given, replaces
+        the advice a message ends with, which is written for the null.
+        """
+        ...
 
 
-def run_label(control_seed: int | None, model_seed: int) -> str:
-    return f"model={model_seed}" if control_seed is None else f"control={control_seed},model={model_seed}"
+def run_label(control_seed: int | None, model_seed: int, pair_seed: int | None = None) -> str:
+    """The name of a run; a pair seed, which only a task sampling verification pairs draws, is added when given."""
+    label = f"model={model_seed}" if control_seed is None else f"control={control_seed},model={model_seed}"
+    return label if pair_seed is None else f"{label},pair={pair_seed}"
 
 
 def summary_warnings(summary: Mapping[str, Any]) -> list[str]:

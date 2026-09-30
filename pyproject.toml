@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-timeout>=2.3"]
+torch = ["torch>=2.2"]
 
 [project.scripts]
 eegbench = "eegbench.cli:main"

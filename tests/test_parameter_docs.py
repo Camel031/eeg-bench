@@ -23,9 +23,12 @@ PLAIN_FIELDS = list(walk_plain_fields())
 
 def test_the_plain_field_walk_reaches_every_nested_field_once() -> None:
     paths = [path for path, _ in PLAIN_FIELDS]
-    assert len(paths) == len(set(paths)) == 26
+    assert len(paths) == len(set(paths)) == 30
     assert paths.index("statistics.subject_bootstrap") < paths.index("statistics.subject_bootstrap.n")
     assert "execution.data_roots" in paths
+    assert "execution.expected_data_manifest" in paths
+    assert "seeds.pair" in paths
+    assert "seeds.policy" in paths
 
 
 def test_every_component_kind_has_registered_components_to_check() -> None:

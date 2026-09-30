@@ -1,0 +1,41 @@
+# Dortmund eyes closed versus eyes open, glasses electrodes, cross-session within subject
+#
+# Eye state: one label per block (EyesClosed_pre, EyesOpen_pre); trained on one session and tested on the other of the same subject, which needs the 208 subjects with both sessions.
+# It mirrors the the earlier probe code prepared build of this dataset: the four glasses electrodes F8, FT8, T7, TP7 and 4 s
+# epochs. It is a starting configuration, not a reproduction of a published number. The raw data sit on D:, so run
+# it with --data-root dortmund=D:/dortmund_ds005385. A plan hashes every selected file for the data manifest; to reuse those
+# checksums across runs, add execution.cache_dir and execution.hash_cache: true.
+
+run:
+  name: dortmund_eye_state_glasses4
+
+dataset:
+  id: dortmund
+  montage: glasses4_t7
+  label: eye_state
+
+features:
+  id: de_stft
+  win_sec: 4.0
+  hop_sec: 4.0
+
+assembly:
+  id: flatten
+
+protocol:
+  id: within_subject_cross_session
+  short_subjects: skip
+
+task:
+  id: classification
+  metric: balanced_accuracy
+
+model:
+  id: random_forest
+  n_estimators: 200
+
+seeds:
+  model: [42]
+
+execution:
+  n_jobs: -1

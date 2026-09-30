@@ -4,7 +4,9 @@
 //   node tests/page/serve_page_check.mjs [--python PATH] [--chrome PATH] [--out DIR]
 //
 // It saves four small records (tests/page/make_page_records.py), starts eegbench serve on them
-// and drives headless Chrome through the service page: the one-time link, every view, start
+// and drives headless Chrome through the service page: the one-time link, every view, the
+// protocol view's Controls card (a control arm, a diagnostic, and a control it has no view for), the
+// run view of a regression and an identification run (two records changed in the page), start
 // times in a UTC+05:30 zone, light, dark and phone width, what the page shows for an unreachable
 // service, a signed-out browser, an empty results directory and a service error (those by
 // answering /api/records from the protocol instead of the service), a one-time link opened from
@@ -464,6 +466,152 @@ async function main() {
   await shot("runs-phone.png");
   check("phone width: the page itself does not scroll sideways", value.page <= value.view + 1, value);
   await page.send("Emulation.clearDeviceMetricsOverride");
+
+  // The third record carries a random-label control arm (draws 5 and 6) and the recording-id leak diagnostic
+  // (no streaming-order control, so it runs once, under no control seed); the first carries no control.
+  value = await evaluate(`
+    const open = async (hash, selector) => {
+      location.hash = hash;
+      await wait(300);
+      for (let i = 0; i < 50 && !$(selector); i++) await wait(100);
+    };
+    const card = (id) => $("[data-control-card='" + id + "']");
+    // the first table of a control's card is its main one (per draw, or per control seed); details hold the rest
+    const rows = (id) => (card(id) && $("table", card(id)) ? $$("tbody tr", $("table", card(id))).map((row) => $$("td", row).map(text)) : null);
+    await open("#protocol/r1", "#app h2");
+    const controlsHead = $$("#app h2").find((node) => text(node) === "Controls");
+    const empty = controlsHead ? text(controlsHead.parentNode) : "";
+    await open("#protocol/r3", "[data-control-card='random_labels']");
+    const record = RECORDS.find((r) => r.id === "r3");
+    return {
+      empty,
+      heads: $$("[data-control-card] h3").map(text),
+      arm: rows("random_labels"),
+      armText: text(card("random_labels")),
+      leak: rows("recording_id_leak"),
+      leakText: text(card("recording_id_leak")),
+      draws: record ? Object.keys(record.controls.random_labels.paired.per_draw) : null,
+      hasFolds: record ? "folds" in record.controls.random_labels : null,
+    };
+  `);
+  check("controls: the protocol view shows the random-label arm per draw and the leak diagnostic per control seed",
+    value.empty.includes("No control arm or diagnostic was enabled for this run.")
+    && JSON.stringify(value.heads) === JSON.stringify(["random_labels · control arm, labels", "recording_id_leak · diagnostic"])
+    && JSON.stringify(value.draws) === JSON.stringify(["5", "6"]) && value.hasFolds === false
+    && Array.isArray(value.arm) && value.arm.length === 2 && value.arm.every((row, i) => row[0] === value.draws[i] && /^[+−]?\d/.test(row[3]))
+    && value.armText.includes("Refit P") && value.armText.includes("Main − arm") && value.armText.includes("2 of 2 defined")
+    && Array.isArray(value.leak) && value.leak.length === 1 && value.leak[0][0] === "no control seed"
+    && value.leakText.includes("Chance"), value);
+  await shot("protocol-controls.png");
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  value = await evaluate(`await wait(700); return { page: document.documentElement.scrollWidth, view: document.documentElement.clientWidth, card: Boolean($("[data-control-card='random_labels']")) };`);
+  await shot("protocol-controls-phone.png");
+  check("controls: at phone width the protocol view with the Controls card does not scroll sideways", value.card && value.page <= value.view + 1, value);
+  await page.send("Emulation.clearDeviceMetricsOverride");
+  value = await evaluate(`
+    const record = RECORDS.find((r) => r.id === "r3");
+    record.controls.future_control = { application_point: "labels", draws: [1], note: "kept as recorded" };
+    location.hash = "#protocol/r1";
+    await wait(300);
+    location.hash = "#protocol/r3";
+    for (let i = 0; i < 50 && !$("[data-control-card='future_control']"); i++) await wait(100);
+    const node = $("[data-control-card='future_control']");
+    const out = { head: text(node && $("h3", node)), text: text(node), cells: node ? $$("td", node).map(text) : [] };
+    delete record.controls.future_control;
+    location.hash = "#runs";
+    await wait(300);
+    return out;
+  `);
+  check("controls: a control this page has no view for is listed field by field",
+    value.head === "future_control · control arm, labels" && value.text.includes("no view written for this control")
+    && value.cells.includes("note") && value.cells.includes("kept as recorded"), value);
+  // The leak diagnostic above ran under no control seed; given three, its headline accuracy is their mean.
+  value = await evaluate(`
+    const leak = RECORDS.find((r) => r.id === "r3").controls.recording_id_leak;
+    const saved = leak.per_control_seed;
+    const first = saved[Object.keys(saved)[0]];
+    const headCell = async () => {
+      location.hash = "#protocol/r1";
+      await wait(300);
+      location.hash = "#protocol/r3";
+      for (let i = 0; i < 50 && !$("[data-control-card='recording_id_leak']"); i++) await wait(100);
+      const node = $("[data-control-card='recording_id_leak'] .stat > div");
+      return node ? [text($(".k", node)), text($(".v", node))] : null;
+    };
+    const one = await headCell();
+    leak.per_control_seed = { "1": Object.assign({}, first, { accuracy: 0.9 }), "2": Object.assign({}, first, { accuracy: 0.2 }), "3": Object.assign({}, first, { accuracy: 0.2 }) };
+    const three = await headCell();
+    leak.per_control_seed = saved;
+    location.hash = "#runs";
+    await wait(300);
+    return { one, three };
+  `);
+  check("controls: the leak card calls its accuracy a mean over the control seeds when it averages several",
+    Array.isArray(value.one) && value.one[0] === "Accuracy"
+    && Array.isArray(value.three) && value.three[0] === "Mean accuracy over 3 control seeds" && value.three[1] === "0.433", value);
+
+  // The page's records hold no regression or identification run, so r1 and r4 are changed in the page into
+  // the shape those tasks record (a regression fold whose metric is undefined; an identification summary)
+  // and put back afterwards.
+  value = await evaluate(`
+    const cardOf = (title) => { const head = $$("#app h2").find((node) => text(node) === title); return head ? head.parentNode : null; };
+    const show = async (hash, title) => {
+      location.hash = "#runs";
+      await wait(300);
+      location.hash = hash;
+      for (let i = 0; i < 50 && !cardOf(title); i++) await wait(100);
+      await wait(200);
+    };
+    const r1 = RECORDS.find((r) => r.id === "r1");
+    const saved1 = { task: r1.task, summary: r1.summary, value: r1.folds[0].value };
+    const noteCount = (note) => $$("#app .note").filter((node) => text(node) === note).length;
+    r1.task = Object.assign({}, r1.task, { id: "regression", metric: "mae", higher_is_better: false });
+    r1.summary = Object.assign({}, r1.summary, { aggregation_note: "regression aggregation note" });
+    r1.folds[0].value = null;
+    await show("#run/r1", "Regression target");
+    const strip = cardOf("Per-fold values");
+    const toggle = strip ? $$("button", strip).find((node) => text(node) === "Table view") : null;
+    if (toggle) { toggle.click(); await wait(200); }
+    const panel = cardOf("Regression target");
+    const regression = {
+      sections: $$("#app h2").map(text),
+      tablesInPanel: panel ? $$("table", panel).length : null,
+      foldRows: strip ? $$("tbody tr", strip).map((row) => $$("td", row).map(text)) : [],
+      folds: r1.folds.length,
+      nullFold: String(r1.folds[0].fold_id),
+      nullRun: String(r1.folds[0].run),
+      notes: noteCount("regression aggregation note"),
+    };
+    r1.task = saved1.task;
+    r1.summary = saved1.summary;
+    r1.folds[0].value = saved1.value;
+    const r4 = RECORDS.find((r) => r.id === "r4");
+    const saved4 = { task: r4.task, summary: r4.summary };
+    r4.task = Object.assign({}, r4.task, { id: "identification", metric: "top3", higher_is_better: true, chance: 0.6 });
+    r4.summary = Object.assign({}, r4.summary, { metric: "top3", k: 3, gallery_size: 5, n_probe_units: 40, n_correct: 30, aggregation_note: "identification aggregation note" });
+    await show("#run/r4", "Identification");
+    const ident = {
+      sections: $$("#app h2").map(text),
+      hero: text($("#app .hero .metric")),
+      facts: cardOf("Identification") ? $$(".stat > div", cardOf("Identification")).map((cell) => [text($(".k", cell)), text($(".v", cell))]) : [],
+      names: [metricName("rank1"), metricName("top3")],
+      notes: noteCount("identification aggregation note"),
+    };
+    r4.task = saved4.task;
+    r4.summary = saved4.summary;
+    location.hash = "#runs";
+    await wait(300);
+    return { regression, ident };
+  `);
+  check("run detail: a regression run lists every fold once, one without a value as n/a, and keeps no second copy of a table or of the aggregation note",
+    value.regression.tablesInPanel === 0 && value.regression.notes === 1 && !value.regression.sections.includes("Confusion matrix")
+    && value.regression.foldRows.length === value.regression.folds
+    && value.regression.foldRows.some((row) => row[0] === value.regression.nullFold && row[1] === value.regression.nullRun && row[2] === "n/a"),
+    value.regression);
+  check("run detail: an identification run gets its own panel instead of an empty confusion matrix, and its metric a name",
+    value.ident.sections.includes("Identification") && !value.ident.sections.includes("Confusion matrix") && value.ident.notes === 1
+    && value.ident.hero.startsWith("Top-3 accuracy") && JSON.stringify(value.ident.names) === JSON.stringify(["Rank-1 accuracy", "Top-3 accuracy"])
+    && value.ident.facts.some((fact) => fact[0] === "Gallery subjects" && fact[1] === "5"), value.ident);
 
   let tries = await answerRecords((requestId) => page.send("Fetch.failRequest", { requestId, errorReason: "ConnectionRefused" }));
   await reload();

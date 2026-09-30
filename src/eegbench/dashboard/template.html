@@ -524,8 +524,13 @@ function stampParts(stamp) {
   return [el("span", { class: "nw" }, stamp.slice(0, cut)), " ", el("span", { class: "nw" }, stamp.slice(cut + 1))];
 }
 function metricName(m) {
-  const names = { accuracy: "Accuracy", balanced_accuracy: "Balanced accuracy", eer: "Equal error rate (EER)" };
-  return names[m] || (typeof m === "string" ? m : "metric");
+  const names = { accuracy: "Accuracy", balanced_accuracy: "Balanced accuracy", eer: "Equal error rate (EER)",
+    mae: "Mean absolute error (MAE)", pearson: "Pearson r", rank1: "Rank-1 accuracy" };
+  if (has(names, m)) return names[m];
+  /* identification with k above 1 records its metric as top{k} */
+  const topK = typeof m === "string" ? /^top([0-9]+)$/.exec(m) : null;
+  if (topK) return "Top-" + topK[1] + " accuracy";
+  return typeof m === "string" ? m : "metric";
 }
 
 /* ---------- data indexes ---------- */
@@ -2005,6 +2010,42 @@ function confusionPanel(r) {
   return card(kids);
 }
 
+/* A regression run has no confusion matrix: its panel names the target, the metric (MAE or Pearson r), the
+   aggregation and the direction. The value of every run and of every fold, a fold without one included, is in
+   the Per-run values and Per-fold values panels beside it, and the aggregation note in the headline card. */
+function regressionPanel(r) {
+  const s = summaryOf(r), t = taskOf(r);
+  const metric = metricOf(r);
+  const kids = [el("h2", null, "Regression target")];
+  const target = textOr(s.target_name, textOr(asObj(r.derived).target_name, "n/a"));
+  const facts = [["Target", target], ["Metric", metricName(metric)], ["Aggregation", textOr(s.aggregation, "n/a")]];
+  if (t.higher_is_better === false || t.higher_is_better === true) facts.push(["Direction", t.higher_is_better ? "higher is better" : "lower is better"]);
+  if (isNum(t.chance)) facts.push(["Chance", fmt(t.chance)]);
+  kids.push(el("div", { class: "stat", style: { "margin-bottom": "10px" } }, facts.map(function (f) { return el("div", null, [el("div", { class: "k" }, f[0]), el("div", { class: "v" }, f[1])]); })));
+  return card(kids);
+}
+
+/* An identification run has no confusion matrix either: its panel gives what its top-k accuracy counts, as the
+   task's summary records it. The value of every run and of every fold is in the panels beside it, and the
+   aggregation note in the headline card. */
+function identificationPanel(r) {
+  const s = summaryOf(r), t = taskOf(r), ts = asObj(r.task_spec);
+  const either = function (k) { return textOr(has(s, k) ? s[k] : ts[k], "n/a"); };
+  const facts = [
+    ["Metric", metricName(metricOf(r))],
+    ["k", either("k")],
+    ["Gallery subjects", Array.isArray(s.gallery_size) ? s.gallery_size.map(valText).join(", ") : textOr(s.gallery_size, "n/a")],
+    ["Probe units", textOr(s.n_probe_units, "n/a")],
+    ["Identified", textOr(s.n_correct, "n/a")],
+    ["Enrol session", textOr(ts.enrol_session, "n/a")],
+    ["Probe session", textOr(ts.probe_session, "n/a")],
+    ["Template k", either("template_k")],
+    ["Probe k", either("probe_k")]
+  ];
+  if (isNum(t.chance)) facts.push(["Chance", fmt(t.chance)]);
+  return card([el("h2", null, "Identification"), statGrid(facts)]);
+}
+
 function scoreHistogram(f) {
   const sc = asObj(f.scores);
   const edges = asArr(sc.edges), gen = asArr(sc.genuine), imp = asArr(sc.impostor);
@@ -2213,7 +2254,7 @@ function viewRun(id) {
     perRunPanel(r),
     nullPanel(r),
     t === "verification" ? verificationPanel(r) : foldStripPanel(r),
-    t === "verification" ? foldStripPanel(r) : confusionPanel(r),
+    t === "verification" ? foldStripPanel(r) : t === "regression" ? regressionPanel(r) : t === "identification" ? identificationPanel(r) : confusionPanel(r),
     timingPanel(r),
     warningsPanel(r)
   ]);
@@ -2385,6 +2426,92 @@ function streamCard(r) {
   return card(kids);
 }
 
+/* ---------- Controls card ---------- */
+/* What each enabled control recorded. A control arm refits every fold with one thing changed, beside the main run,
+   and is read against the main run it is paired with; a diagnostic reads the design matrix and moves no main number.
+   The controls written here get their own rows; any other id is listed field by field. */
+const CONTROL_POINT_TEXT = { labels: "control arm, labels", design: "control arm, design", diagnostic: "diagnostic", layout: "streaming order" };
+const CONTROL_VIEWS = { random_labels: armControlRows, random_projection: armControlRows, recording_id_leak: leakControlRows };
+
+function statGrid(items) {
+  return el("div", { class: "stat" }, items.map(function (it) {
+    return el("div", null, [el("div", { class: "k" }, it[0]), el("div", { class: "v", style: { "font-size": "15px" } }, it[1])]);
+  }));
+}
+
+function armControlRows(r, id, b) {
+  const kids = [];
+  const paired = asObj(b.paired);
+  const draws = asArr(b.draws), undefinedDraws = asArr(b.undefined_draws);
+  const iv = asArr(paired.interval);
+  const items = [
+    ["Main value", fmt(headline(r))],
+    ["Arm value", fmt(asObj(b.summary).value)],
+    ["Main " + U.minus + " arm", fmtSigned(paired.mean) + (iv.length === 2 && isNum(iv[0]) && isNum(iv[1]) ? " [" + fmt(iv[0]) + ", " + fmt(iv[1]) + "]" : "")],
+    ["Draws", (draws.length - undefinedDraws.length) + " of " + draws.length + " defined"]
+  ];
+  const nul = asObj(b.refit_null);
+  if (has(b, "refit_null")) items.push(["Refit P", fmtP(nul.p_value) + (isNum(nul.p_floor) ? " (floor " + fmtP(nul.p_floor) + ")" : "")]);
+  if (has(b, "unit")) items.push(["Unit", valText(b.unit)]);
+  if (has(b, "replaces")) items.push(["Replaces", textOr(b.replaces, "nothing recorded")]);
+  kids.push(statGrid(items));
+  const perDraw = asObj(paired.per_draw);
+  const keys = Object.keys(perDraw);
+  if (!keys.length) kids.push(el("p", { class: "muted" }, "No draw was recorded."));
+  else {
+    kids.push(el("div", { class: "scroll" }, simpleTable(["Draw", "Main", "Arm", "Main " + U.minus + " arm"], keys.map(function (k) {
+      const e = asObj(perDraw[k]);
+      return isNum(e.primary_minus_arm) ? [k, fmt(e.primary), fmt(e.arm), fmtSigned(e.primary_minus_arm)] : [k, "undefined", "undefined", "undefined"];
+    }), [1, 2, 3])));
+  }
+  const ranks = asObj(b.ranks);
+  const rankRows = [];
+  Object.keys(ranks).forEach(function (draw) { const m = asObj(ranks[draw]); Object.keys(m).sort(natCmp).forEach(function (f) { rankRows.push([draw, f, valText(m[f])]); }); });
+  if (rankRows.length) kids.push(el("details", null, [el("summary", null, "Rank per fold (" + plural(rankRows.length, "fold run") + ")"), el("div", { class: "scroll" }, simpleTable(["Draw", "Fold", "Rank"], rankRows, [2]))]));
+  if (has(b, "assignments")) kids.push(el("details", null, [el("summary", null, "Label assignments per draw"), kvTable(b.assignments)]));
+  asArr(b.warnings).forEach(function (w) { kids.push(el("p", { class: "note", style: { "overflow-wrap": "anywhere" } }, ["Warning: ", valText(w)])); });
+  if (paired.semantics) kids.push(el("p", { class: "note" }, ["Pairing: ", valText(paired.semantics)]));
+  if (nul.semantics) kids.push(el("p", { class: "note" }, ["Refit P: ", valText(nul.semantics)]));
+  return kids;
+}
+
+function leakControlRows(r, id, b) {
+  const per = asObj(b.per_control_seed);
+  const seeds = Object.keys(per).sort(natCmp);
+  const accuracies = seeds.map(function (s) { return asObj(per[s]).accuracy; }).filter(isNum);
+  const mean = accuracies.length ? accuracies.reduce(function (a, v) { return a + v; }, 0) / accuracies.length : null;
+  /* over several control seeds the headline is their mean, a value no single design matrix gave */
+  const kids = [statGrid([
+    [accuracies.length > 1 ? "Mean accuracy over " + accuracies.length + " control seeds" : "Accuracy", fmt(mean)],
+    ["Chance", fmt(b.chance)],
+    ["Recordings", textOr(b.n_recordings, "n/a")],
+    ["Grouping", textOr(b.grouping, "n/a") + ", cv " + textOr(b.cv, "n/a") + ", stride " + textOr(b.stride, "n/a")]
+  ])];
+  if (!seeds.length) { kids.push(el("p", { class: "muted" }, "No control seed was recorded.")); return kids; }
+  kids.push(el("div", { class: "scroll" }, simpleTable(["Control seed", "Accuracy", "Fold accuracies", "Rows", "Variance ratio"], seeds.map(function (s) {
+    const e = asObj(per[s]);
+    const label = s === "None" || s === "null" ? "no control seed" : s;
+    return [label, fmt(e.accuracy), asArr(e.cv_accuracies).map(function (v) { return fmt(v); }).join(", "), textOr(e.n_rows, "n/a"), fmt(e.var_ratio)];
+  }), [1, 3, 4])));
+  kids.push(el("p", { class: "note" }, "Accuracy of an internal random forest naming each row's recording from the design matrix, against chance one over the number of recordings."));
+  return kids;
+}
+
+function controlsCard(r) {
+  const cs = asObj(r.controls);
+  const ids = Object.keys(cs).sort(natCmp);
+  const kids = [el("h2", null, "Controls"), el("p", { class: "lede" }, "A control arm refits every fold with one thing changed and is read against the main run it is paired with; a diagnostic moves no main number.")];
+  if (!ids.length) { kids.push(el("p", { class: "muted" }, "No control arm or diagnostic was enabled for this run.")); return card(kids); }
+  ids.forEach(function (id) {
+    const b = asObj(cs[id]);
+    const point = valText(b.application_point);
+    const view = has(CONTROL_VIEWS, id) ? CONTROL_VIEWS[id] : null;
+    const body = view ? view(r, id, b) : [el("p", { class: "note" }, "This page has no view written for this control, so its recorded fields are listed as they are."), kvTable(b)];
+    kids.push(el("div", { "data-control-card": id }, [el("h3", null, id + " " + U.mid + " " + (has(CONTROL_POINT_TEXT, point) ? CONTROL_POINT_TEXT[point] : point))].concat(body)));
+  });
+  return card(kids);
+}
+
 function verificationCard(r) {
   const folds = asArr(r.folds).filter(function (f) { return isObj(f) && f.kind === "verification"; });
   const m = folds.length ? asObj(folds[0].meta) : {};
@@ -2425,6 +2552,7 @@ function viewProtocol(id) {
   const kids = [exclusionCard(r), chainCard(r)];
   if (valText(taskOf(r).id) === "verification") kids.push(verificationCard(r));
   kids.push(streamCard(r));
+  kids.push(controlsCard(r));
   wrap.appendChild(el("div", { class: "panels" }, kids));
   return wrap;
 }

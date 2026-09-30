@@ -8,6 +8,7 @@ produce a record that looks fine and means nothing.
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass
 from typing import Any, Iterator, Mapping
 
@@ -27,6 +28,12 @@ _MISSING = object()
 SEED_MAX = 2**32 - 1
 """The largest seed numpy's legacy generators accept; every seed here is passed to one."""
 
+MANIFEST_DIGEST_PATTERN = r"[0-9a-f]{24}"
+"""The form of datasets.base.manifest_digest: the first 24 hexadecimal characters of a sha256."""
+
+SEED_POLICIES = ("explicit", "daily", "paper")
+"""Values of seeds.policy; spec.resolve holds the seeds daily and paper fill in."""
+
 
 def check_seed(label: str, value: int) -> int:
     """A seed from 0 to 2**32 - 1, the range every generator this system seeds accepts."""
@@ -37,7 +44,13 @@ def check_seed(label: str, value: int) -> int:
 
 @dataclass(frozen=True)
 class FieldSpec:
-    """One declared field: default, accepted types, and the checks its value must pass."""
+    """One declared field: default, accepted types, and the checks its value must pass.
+
+    pattern is a regular expression a string value must match whole, described
+    by pattern_doc in the refusal. omitted_at_default leaves the field out of
+    the resolved section when it holds its default, so adding such a field does
+    not change the resolved spec, or the keys, of specs that do not set it.
+    """
 
     default: Any
     types: tuple[type, ...]
@@ -53,6 +66,9 @@ class FieldSpec:
     unique_items: bool = False
     min_items: int = 0
     seed_items: bool = False
+    pattern: str | None = None
+    pattern_doc: str = ""
+    omitted_at_default: bool = False
     doc: str = ""
     choice_docs: Mapping[Any, str] | None = None
 
@@ -109,18 +125,50 @@ PLAIN_SCHEMAS: dict[str, dict[str, FieldSpec]] = {
             doc=(
                 "Seeds passed to the estimator; every fold is fitted once per seed. Integers from 0 to "
                 "2**32 - 1, each listed once, at least one, sorted on resolution. A deterministic "
-                "estimator uses only the first (smallest) seed, and a stochastic one given a single "
-                "seed gets a warning."
+                "estimator uses only the first (smallest) seed; a stochastic one given a single seed is "
+                "warned under seeds.policy explicit. Left out, seeds.policy may fill it."
             ),
         ),
         "control": FieldSpec(
             None, (list, NoneType), items=(int,), unique_items=True, min_items=1, seed_items=True,
             doc=(
-                "Seeds for enabled controls that draw random numbers; the representation and every "
-                "fold are repeated once per control seed. Null means none, which is refused when such "
-                "a control is enabled; a list with no such control is unused and warned about. "
-                "Integers from 0 to 2**32 - 1, each once."
+                "Seeds for controls that draw random numbers. A streaming-order control repeats the "
+                "representation and every fold per seed; each control arm draws once per seed, and with "
+                "arms only the main folds run once. Null means none, refused when such a control is on; "
+                "unused seeds are warned. Integers 0 to 2**32 - 1, once each. seeds.policy may fill it."
             ),
+        ),
+        "pair": FieldSpec(
+            None, (list, NoneType), items=(int,), unique_items=True, min_items=1, seed_items=True,
+            omitted_at_default=True,
+            doc=(
+                "Pair seeds of a verification task with pairs: sampled, required there; each draws its own "
+                "pairs from the fold's rows alone, so every scorer and control seed sees the same pairs, and "
+                "writes its own fold records. Unused seeds are warned. Kept in the resolved spec only when "
+                "set. Integers 0 to 2**32 - 1, once each."
+            ),
+        ),
+        "policy": FieldSpec(
+            "explicit", (str,), choices=SEED_POLICIES, omitted_at_default=True,
+            doc=(
+                "Fills a seeds.model or seeds.control list the spec does not write, while resolving, and saves "
+                "the filled list, so a saved spec is never filled again. A written list wins; the plan warns "
+                "when it differs from what the policy gives now. A control may not hold its own seed then. Kept "
+                "in the resolved spec only when not explicit."
+            ),
+            choice_docs={
+                "explicit": "Fills nothing: seeds.model defaults to [42] and seeds.control to none.",
+                "daily": (
+                    "Model seeds from 42: one for a deterministic estimator, else its declared daily budget (5 "
+                    "unless it declares seed_budget). Control seeds 11 to 17 when an enabled control draws random "
+                    "numbers."
+                ),
+                "paper": (
+                    "Model seeds from 42: one for a deterministic estimator, else its declared paper budget (20 "
+                    "unless it declares seed_budget). Control seeds 11 to 20 when an enabled control draws random "
+                    "numbers."
+                ),
+            },
         ),
     },
     "execution": {
@@ -129,15 +177,25 @@ PLAIN_SCHEMAS: dict[str, dict[str, FieldSpec]] = {
             doc=(
                 "Number of parallel jobs handed to the estimator for fitting; -1 means all processors. "
                 "Must be -1 or a positive integer (0 is refused). The built-in random_forest passes it "
-                "to scikit-learn, which parallelizes fit and predict over the trees."
+                "to scikit-learn, which parallelizes fit and predict over the trees; eegnet and dgcnn "
+                "use it as torch's thread count, and -1 keeps torch's own default."
             ),
         ),
         "device": FieldSpec(
             "cpu", (str,),
             doc=(
-                "Device name handed to the estimator in the fold metadata. No built-in estimator reads "
-                "it, so it only matters for externally registered estimators that use it. It is a tier "
-                "3 field."
+                "Device name handed to the estimator in the fold metadata. eegnet and dgcnn run on cpu "
+                "or cuda and refuse any other name, or cuda where torch sees no CUDA device, while the "
+                "run is planned; the other built-in estimators ignore it. It is a tier 3 field."
+            ),
+        ),
+        "num_workers": FieldSpec(
+            0, (int,), low=0,
+            doc=(
+                "Number of DataLoader worker processes the torch estimators (eegnet, dgcnn) start to "
+                "feed training batches, handed to them in the fold metadata; 0 loads them in the fitting "
+                "process. The batch order does not depend on it. At least 0. The service refuses a spec "
+                "that sets it. It is a tier 3 field."
             ),
         ),
         "cache_dir": FieldSpec(
@@ -172,6 +230,17 @@ PLAIN_SCHEMAS: dict[str, dict[str, FieldSpec]] = {
                 "Mapping from dataset id to the directory holding that dataset, each path written as a "
                 "string; only the entry for the spec's dataset is used. A --data-root DATASET=PATH on "
                 "the command line overrides that entry. Not part of the fingerprint."
+            ),
+        ),
+        "expected_data_manifest": FieldSpec(
+            None, (str, NoneType), pattern=MANIFEST_DIGEST_PATTERN,
+            pattern_doc="24 lowercase hexadecimal characters, the data manifest eegbench check prints",
+            omitted_at_default=True,
+            doc=(
+                "Data manifest the run expects: the 24 lowercase hexadecimal characters eegbench check prints. "
+                "Planning refuses data with another manifest before any recording is read. Null checks nothing. "
+                "Not part of the fingerprint, and kept in the resolved spec only when set. Under hash_cache the "
+                "manifest comes from cached checksums."
             ),
         ),
     },
@@ -259,8 +328,8 @@ PLAIN_SCHEMAS: dict[str, dict[str, FieldSpec]] = {
             doc=(
                 "Permutation test on the stored predictions: labels are permuted n times without "
                 "refitting, the metric is recomputed, and the P-value, its floor, the null mean and "
-                "the 5, 50 and 95 percent quantiles are recorded. Null skips it. The verification task "
-                "refuses it."
+                "the 5, 50 and 95 percent quantiles are recorded. Null skips it. The verification and "
+                "identification tasks refuse it."
             ),
         ),
         "materiality": FieldSpec(
@@ -276,11 +345,15 @@ PLAIN_SCHEMAS: dict[str, dict[str, FieldSpec]] = {
                 ),
                 "reference": FieldSpec(
                     "chance", (str,), choices=("chance", "null_mean"),
-                    doc="Value the effect is measured from.",
+                    doc=(
+                        "Value the effect is measured from. For the regression task chance is 0 under pearson and, "
+                        "under mae, the error of predicting every unit as its fold's median training target."
+                    ),
                     choice_docs={
                         "chance": (
-                            "Uses the task's chance level: 1 over the number of classes (the classes present in "
-                            "the labels when balanced accuracy counts present classes), or 0.5 for verification."
+                            "Uses the task's chance level: 1 over the class count (present classes under balanced "
+                            "accuracy), 0.5 for verification, k over the gallery size for identification, or "
+                            "regression's."
                         ),
                         "null_mean": (
                             "Uses the mean of the label permutation null; requires label_permutation_null to be "
@@ -293,7 +366,7 @@ PLAIN_SCHEMAS: dict[str, dict[str, FieldSpec]] = {
                 "Declares the smallest effect over a reference that counts as material, and records "
                 "the effect and whether it is material. Null skips it. The effect is observed minus "
                 "reference when higher is better, reference minus observed when lower is better "
-                "(verification)."
+                "(verification, regression under mae)."
             ),
         ),
         "decision_rule": FieldSpec(
@@ -346,10 +419,13 @@ def resolve_plain(section: str, given: Any) -> dict[str, Any]:
             f"{', '.join(f'{section}.{key}' for key in unknown)}; declared fields are: "
             f"{', '.join(sorted(schema))}"
         )
-    return {
-        name: _resolve_field(f"{section}.{name}", spec, given.get(name, _MISSING))
-        for name, spec in schema.items()
-    }
+    resolved = {}
+    for name, spec in schema.items():
+        value = _resolve_field(f"{section}.{name}", spec, given.get(name, _MISSING))
+        if spec.omitted_at_default and value == spec.default:
+            continue
+        resolved[name] = value
+    return resolved
 
 
 def schema_defaults(section: str) -> dict[str, Any]:
@@ -381,6 +457,8 @@ def _resolve_field(label: str, spec: FieldSpec, value: Any) -> Any:
     out = coerce(label, value, default=spec.default, types=spec.types, choices=spec.choices)
     if out is None:
         return None
+    if spec.pattern is not None and isinstance(out, str) and re.fullmatch(spec.pattern, out) is None:
+        raise SpecError(f"{label} must be {spec.pattern_doc or f'a string matching {spec.pattern}'}, got {out!r}")
     if spec.items is not None:
         out = [coerce(f"{label}[{position}]", item, types=spec.items) for position, item in enumerate(out)]
         if len(out) < spec.min_items:

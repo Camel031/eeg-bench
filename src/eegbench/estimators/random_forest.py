@@ -148,6 +148,7 @@ class RandomForestEstimator:
     is_stochastic = True
     needs_inner_split = False
     input_kind = "design"
+    class_weight_support = "any"
 
     def __init__(self, **params: Any) -> None:
         unknown = sorted(set(params) - set(FOREST_DEFAULTS))

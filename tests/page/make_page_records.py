@@ -1,8 +1,9 @@
 """Save the four records the serve page check shows.
 
 Two runs differ only in the forest size (a sweep inside one group), one runs on
-other data (a second group), and one is a verification run, as in
-tests/test_dashboard.py.
+other data (a second group) with a random-label control arm and the
+recording-id leak diagnostic, so the protocol view has a Controls card to
+draw, and one is a verification run, as in tests/test_dashboard.py.
 
 Usage, from the repository root: python tests/page/make_page_records.py DIRECTORY
 """
@@ -43,7 +44,11 @@ def main(directory: Path) -> None:
     specs = [
         synthetic_spec(model={"id": "random_forest", "n_estimators": 5}, seeds={"model": [1, 2]}),
         synthetic_spec(model={"id": "random_forest", "n_estimators": 15}, seeds={"model": [1, 2]}),
-        synthetic_spec(dataset={"seed": 9}, seeds={"model": [1, 2]}),
+        synthetic_spec(
+            dataset={"seed": 9}, seeds={"model": [1, 2], "control": [5, 6]},
+            controls={"random_labels": {"enabled": True}, "recording_id_leak": {"enabled": True}},
+            statistics={"subject_bootstrap": {"n": 200, "seed": 1}},
+        ),
         verification_spec(),
     ]
     for position, spec in enumerate(specs, start=1):

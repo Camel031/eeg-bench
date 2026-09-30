@@ -8,9 +8,15 @@ Resolution does six things, all before any data is touched:
 2. Resolves every component section through the registry, which fills
    defaults, checks types, canonicalises named tables, and constructs the
    component once so its own checks run now.
-3. Refuses undeclared keys and out-of-range values in every other section.
+3. Refuses undeclared keys and out-of-range values in every other section,
+   and a task that draws pairs with pair seeds without seeds.pair. Under a
+   seeds.policy other than explicit, fills the seeds.model and seeds.control
+   lists the written spec leaves out, once: the filled lists are part of the
+   resolved spec, so resolving it again fills nothing.
 4. Refuses representation steps (montage included) that do not declare their
-   causal and fold_safe flags, or that declare themselves not fold safe.
+   causal and fold_safe flags, or that declare themselves not fold safe
+   without declaring fold_fitted, which only a contrasts, smoother or
+   baseline step may (the runner then fits it inside each fold).
 5. Adds the derived causal verdict, the code and package versions, and the
    source digest of every component registered from outside eegbench as
    fields, and leaves machine paths out.
@@ -28,6 +34,7 @@ from typing import Any, Callable, Mapping
 
 from eegbench.environment import factory_source_digest, versions
 from eegbench.errors import SpecError, UnknownComponentError
+from eegbench.fitting import TRAINING_SCOPES, fit_scopes_of
 from eegbench.logs import get_logger
 from eegbench.registry import REGISTRY, Registry
 from eegbench.spec.fingerprint import Fingerprint, build_fingerprint
@@ -73,6 +80,9 @@ ASSEMBLY_ID_WHEN_OMITTED = "contrast_lag"
 
 REPRESENTATION_SECTIONS = ("montage", "features", "contrasts", "baseline", "smoother", "assembly")
 
+FOLD_FITTABLE_SECTIONS = ("contrasts", "smoother", "baseline")
+"""The representation sections whose step may declare fold_fitted, fitted by the runner inside each fold."""
+
 OPTIONAL_ORDER_STEPS = ("contrasts",)
 """Steps representation.order may place, and must place when their section is set."""
 
@@ -117,11 +127,40 @@ numbers; the comparison engine notes it instead of refusing.
 
 NOT_MOVABLE = ("comparability", "environment", "derived", "data")
 
-EXCLUDED_FROM_FINGERPRINT = ("execution.data_roots", "execution.cache_dir", "execution.results_dir")
-"""Machine configuration: where things live on this computer, not what was run."""
+EXCLUDED_FROM_FINGERPRINT = (
+    "execution.data_roots",
+    "execution.cache_dir",
+    "execution.results_dir",
+    "execution.expected_data_manifest",
+)
+"""Machine configuration, where things live on this computer, and checks that change nothing that runs.
+
+The expected data manifest is a check: data.manifest, tier 1, already holds
+the manifest a run read, so a pinned and an unpinned run of the same data are
+the same run.
+"""
 
 SPEC_FIELD_HEADS = tuple(section for section in DEFAULT_TIERS if section not in ("derived", "environment", "data"))
 """The fingerprint sections that come straight from the resolved spec."""
+
+POLICY_MODEL_SEED_START = 42
+"""The first model seed seeds.policy fills in, the default model seed."""
+
+POLICY_CONTROL_SEED_START = 11
+"""The first control seed seeds.policy fills in."""
+
+POLICY_MODEL_SEED_COUNTS: dict[str, int] = {"daily": 5, "paper": 20}
+"""Model seeds a filling policy gives a stochastic estimator that declares no seed_budget.
+
+Design section 8: five give a range and a rough spread for daily work, twenty
+for a number that goes into a conclusion. A deterministic estimator gets one.
+"""
+
+POLICY_CONTROL_SEED_COUNTS: dict[str, int] = {"daily": 7, "paper": 10}
+"""Control seeds a filling policy gives when an enabled control draws random numbers (design section 8: 7 to 10)."""
+
+FILLABLE_SEED_LISTS = ("model", "control")
+"""The seed lists seeds.policy fills when the written spec leaves them out; seeds.pair is never filled."""
 
 
 class _Missing:
@@ -195,6 +234,8 @@ def resolve_spec(
 
     normalised = _normalise(raw)
     _check_section_names(normalised)
+    # Read before resolve_plain fills seeds.model with its default, which would hide that the spec left it out.
+    written_seed_lists = _written_seed_lists(normalised.get("seeds"))
 
     sections: dict[str, Any] = {}
     for section in PLAIN_SECTIONS:
@@ -202,8 +243,12 @@ def resolve_spec(
             sections[section] = resolve_plain(section, normalised.get(section))
     for section, kind in COMPONENT_SECTIONS.items():
         sections[section] = _resolve_component(section, kind, normalised, registry)
-    sections["controls"] = _resolve_controls(normalised.get("controls"), registry, sections["seeds"])
+    _fill_model_seeds(sections, registry, written_seed_lists)
+    sections["controls"] = _resolve_controls(
+        normalised.get("controls"), registry, sections["seeds"], fill_control="control" not in written_seed_lists
+    )
     sections["preprocessing"] = _resolve_preprocessing(normalised.get("preprocessing"), registry)
+    _check_pair_seeds(sections, registry)
     _check_representation_order(sections)
     for dataset, root in (sections["execution"].get("data_roots") or {}).items():
         if root is not None and not isinstance(root, str):
@@ -214,6 +259,103 @@ def resolve_spec(
     _refuse_unhashable(fields)
     tiers = _assign_tiers(fields, sections["comparability"]["tiers"], _valid_override_paths(fields, registry))
     return ResolvedSpec(sections=sections, fingerprint=build_fingerprint(fields, tiers), flags=flags)
+
+
+def _check_pair_seeds(sections: Mapping[str, Any], registry: Registry) -> None:
+    """A task that draws verification pairs with pair seeds (uses_pair_seeds) needs seeds.pair written out.
+
+    seeds.pair has no default, and is kept in the resolved spec only when set,
+    so a spec whose task draws no pairs keeps its keys; one that sets it anyway
+    is warned by the plan.
+    """
+    task_id = str(sections["task"]["id"])
+    task = registry.build("task", task_id, {k: v for k, v in sections["task"].items() if k != "id"})
+    if getattr(task, "uses_pair_seeds", False) and sections["seeds"].get("pair") is None:
+        raise SpecError(
+            f"task '{task_id}' draws its pairs with pair seeds (pairs: sampled) and needs seeds.pair; write the "
+            "seed list explicitly, for example seeds: {pair: [0]}"
+        )
+
+
+def _written_seed_lists(given: Any) -> frozenset[str]:
+    """The fillable seed lists the written spec sets, null included: a resolved spec always sets both."""
+    if not isinstance(given, Mapping):
+        return frozenset()
+    return frozenset(name for name in FILLABLE_SEED_LISTS if name in given)
+
+
+def _fill_model_seeds(sections: dict[str, Any], registry: Registry, written: frozenset[str]) -> None:
+    """Under a filling seeds.policy, the model seeds the policy gives the estimator, unless the spec lists them."""
+    policy = str(sections["seeds"].get("policy", "explicit"))
+    if policy == "explicit" or "model" in written:
+        return
+    model = sections["model"]
+    estimator = registry.build("estimator", str(model["id"]), {k: v for k, v in model.items() if k != "id"})
+    sections["seeds"]["model"] = policy_model_seeds(policy, estimator)
+
+
+def seed_budget(estimator: Any) -> dict[str, int]:
+    """Model seeds each filling policy gives a stochastic estimator: the defaults, overridden by its seed_budget.
+
+    An estimator may declare seed_budget, a mapping from daily or paper to a
+    whole number of seeds, at least 1; a policy it leaves out keeps the
+    default. Anything else is refused, naming the estimator.
+    """
+    budget = dict(POLICY_MODEL_SEED_COUNTS)
+    declared = getattr(estimator, "seed_budget", None)
+    if declared is None:
+        return budget
+    label = f"estimator '{getattr(estimator, 'id', type(estimator).__name__)}' seed_budget"
+    if not isinstance(declared, Mapping):
+        raise SpecError(f"{label} must map {' or '.join(budget)} to a number of model seeds, got {declared!r}")
+    for policy, count in declared.items():
+        if policy not in budget:
+            raise SpecError(f"{label} names {policy!r}; it may set only {', '.join(budget)}")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            raise SpecError(f"{label}[{policy!r}] must be a whole number of model seeds, at least 1, got {count!r}")
+        budget[policy] = count
+    return budget
+
+
+def policy_model_seeds(policy: str, estimator: Any) -> list[int]:
+    """The model seeds a filling seeds.policy gives an estimator: one when it is deterministic, else its budget."""
+    budget = seed_budget(estimator)
+    count = budget[policy] if getattr(estimator, "is_stochastic", False) else 1
+    return list(range(POLICY_MODEL_SEED_START, POLICY_MODEL_SEED_START + count))
+
+
+def policy_control_seeds(policy: str) -> list[int]:
+    """The control seeds a filling seeds.policy gives when an enabled control draws random numbers."""
+    return list(range(POLICY_CONTROL_SEED_START, POLICY_CONTROL_SEED_START + POLICY_CONTROL_SEED_COUNTS[policy]))
+
+
+def seed_policy_warnings(seeds: Mapping[str, Any], estimator: Any, draws_control_seeds: bool) -> list[str]:
+    """A warning for each seed list that differs from what seeds.policy gives now; the list is used as written.
+
+    A list the policy filled differs only when the policy's numbers or the
+    estimator's declarations changed after the spec was resolved and saved.
+    """
+    policy = str(seeds.get("policy", "explicit"))
+    if policy == "explicit":
+        return []
+    warnings = []
+    written = list(seeds["model"])
+    expected = policy_model_seeds(policy, estimator)
+    if written != expected:
+        warnings.append(
+            f"seeds.model {written} is not what seeds.policy {policy} gives estimator "
+            f"'{getattr(estimator, 'id', type(estimator).__name__)}' now "
+            f"({expected}); the written list is used, and the policy is only a label"
+        )
+    if draws_control_seeds:
+        written = list(seeds.get("control") or [])
+        expected = policy_control_seeds(policy)
+        if written != expected:
+            warnings.append(
+                f"seeds.control {written} is not what seeds.policy {policy} gives now ({expected}); the written "
+                "list is used, and the policy is only a label"
+            )
+    return warnings
 
 
 def _as_sections(spec: Mapping[str, Any]) -> dict[str, Any]:
@@ -266,7 +408,15 @@ def legacy_for_path(path: str, fields: Mapping[str, Any], registry: Registry | N
             component_id = fields.get(f"{section}.id")
             if rest == "id" or component_id is None:
                 return MISSING
-            return _lookup(registry.get(COMPONENT_SECTIONS[section], str(component_id)).legacy, rest)
+            component = registry.get(COMPONENT_SECTIONS[section], str(component_id))
+            name, _, inner = rest.partition(".")
+            if name in component.nested and inner:
+                # A nested component's parameter: its own legacy, found by the nested id the record holds.
+                nested_id = fields.get(f"{section}.{name}.id")
+                if inner == "id" or nested_id is None:
+                    return MISSING
+                return _lookup(registry.get(component.nested[name], str(nested_id)).legacy, inner)
+            return _lookup(component.legacy, rest)
         if section == "controls":
             control_id, _, param = rest.partition(".")
             if not param:
@@ -393,7 +543,16 @@ def _resolve_component(section: str, kind: str, spec: Mapping[str, Any], registr
     return {"id": component_id, **resolved}
 
 
-def _resolve_controls(given: Any, registry: Registry, seeds: dict[str, Any]) -> dict[str, Any]:
+def _resolve_controls(
+    given: Any, registry: Registry, seeds: dict[str, Any], *, fill_control: bool = False
+) -> dict[str, Any]:
+    """The enabled controls; fill_control lets a filling seeds.policy set seeds.control, which the spec left out.
+
+    A seed written inside a control is moved to seeds.control, and refused under
+    a filling policy, where the list either comes from the policy or is written
+    in seeds.control.
+    """
+    policy = str(seeds.get("policy", "explicit"))
     if given is None:
         given = {}
     if not isinstance(given, Mapping):
@@ -418,6 +577,12 @@ def _resolve_controls(given: Any, registry: Registry, seeds: dict[str, Any]) -> 
             if written_seed is not None:
                 written_seeds[str(control_id)] = written_seed
 
+    if written_seeds and policy != "explicit":
+        where = ", ".join(f"controls.{cid}.seed" for cid in written_seeds)
+        raise SpecError(
+            f"{where} writes a control seed inside the control, which seeds.policy {policy} does not take; list the "
+            "control seeds in seeds.control, or leave them to the policy"
+        )
     if written_seeds:
         distinct = sorted(set(written_seeds.values()))
         if len(distinct) > 1:
@@ -432,6 +597,8 @@ def _resolve_controls(given: Any, registry: Registry, seeds: dict[str, Any]) -> 
             )
 
     seeded = [cid for cid in enabled if registry.get("control", cid).uses_seed]
+    if seeded and fill_control and policy != "explicit":
+        seeds["control"] = policy_control_seeds(policy)
     if seeded and not seeds["control"]:
         raise SpecError(
             f"control(s) {', '.join(seeded)} draw random numbers and need seeds.control; write the seed list "
@@ -465,43 +632,112 @@ def _check_representation_order(sections: Mapping[str, Any]) -> None:
 def _derive_flags(sections: Mapping[str, Any], registry: Registry) -> dict[str, bool | None]:
     """Chain-level causal and fold_safe verdicts from the declared steps.
 
-    Every representation step, montage included, must declare both flags. A
-    step that declares fold_safe=False is refused: estimated across subjects
-    and applied before splitting, it leaks. Such steps belong in the
-    preprocessing section, fitted inside each fold.
+    Every representation step, montage included, and every component nested in
+    one, must declare both flags. A step that declares fold_safe=False is
+    refused unless it declares fold_fitted: estimated across recordings and
+    applied before splitting, it leaks. A fold-fitted step is fitted by the
+    runner inside each fold, which only a contrasts, smoother or baseline step
+    may declare; it leaves the chain fold safe only when every scope it fits
+    on stays inside the fold's training data (training_rows or
+    training_recordings), and not under other_subjects.
     """
-    declared = {section: _declared_flags(registry, section, sections[section]) for section in REPRESENTATION_SECTIONS}
+    declared = {
+        section: step_flags(registry, COMPONENT_SECTIONS[section], sections[section])
+        for section in REPRESENTATION_SECTIONS
+    }
     undeclared = [
-        f"{section} '{sections[section]['id']}' ({', '.join(flag for flag, value in item.items() if value is None)})"
-        for section, item in declared.items()
-        if any(value is None for value in item.values())
+        f"{label} ({', '.join(flag for flag in ('causal', 'fold_safe') if item[flag] is None)})"
+        for section, top in declared.items()
+        for label, item in _with_nested(f"{section} '{sections[section]['id']}'", top)
+        if any(item[flag] is None for flag in ("causal", "fold_safe"))
     ]
     if undeclared:
         raise SpecError(
             f"{'; '.join(undeclared)} do not declare causal or fold_safe; every representation step must, so the "
             "chain's verdict is known"
         )
-    leaking = [section for section, item in declared.items() if item["fold_safe"] is False]
-    if leaking:
-        names = ", ".join(f"{section} '{sections[section]['id']}'" for section in leaking)
+    misplaced = [
+        section for section, item in declared.items() if item["fold_fitted"] and section not in FOLD_FITTABLE_SECTIONS
+    ]
+    if misplaced:
+        names = ", ".join(f"{section} '{sections[section]['id']}'" for section in misplaced)
         raise SpecError(
-            f"{names} declare fold_safe=False; a step estimated outside the fold leaks test data into training "
-            "when applied before splitting, so it belongs in the preprocessing section, fitted inside each fold"
+            f"{names} declare fold_fitted, and only a {', '.join(FOLD_FITTABLE_SECTIONS[:-1])} or "
+            f"{FOLD_FITTABLE_SECTIONS[-1]} step may be fitted inside each fold"
+        )
+    orphaned = [
+        label
+        for section, top in declared.items()
+        if not top["fold_fitted"]
+        for label, item in _with_nested(f"{section} '{sections[section]['id']}'", top)[1:]
+        if item["fold_fitted"]
+    ]
+    if orphaned:
+        raise SpecError(
+            f"{', '.join(orphaned)} declare fold_fitted inside a step that does not, so they would never be fitted; "
+            "nest a fold-fitted component only in a fold-fitted step such as train_deploy"
+        )
+    leaking = [
+        label
+        for section, top in declared.items()
+        for label, item in _with_nested(f"{section} '{sections[section]['id']}'", top)
+        if item["fold_safe"] is False and not item["fold_fitted"]
+    ]
+    if leaking:
+        raise SpecError(
+            f"{', '.join(leaking)} declare fold_safe=False; a step estimated outside the fold leaks test data into "
+            "training when applied before splitting, so it belongs in the preprocessing section, fitted inside "
+            "each fold, or must declare fold_fitted so the runner fits it inside each fold"
         )
     return {
-        flag: not any(item[flag] is False for item in declared.values())
-        for flag in ("causal", "fold_safe")
+        "causal": not any(item["causal"] is False for item in declared.values()),
+        "fold_safe": all(
+            all(scope in TRAINING_SCOPES for scope in item["fit_scopes"]) if item["fold_fitted"]
+            else item["fold_safe"] is not False
+            for item in declared.values()
+        ),
     }
 
 
-def _declared_flags(registry: Registry, section: str, payload: Mapping[str, Any]) -> dict[str, bool | None]:
-    """A component's causal and fold_safe declarations, which may depend on its parameters."""
-    component = registry.get(COMPONENT_SECTIONS[section], payload["id"])
+def step_flags(registry: Registry, kind: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    """A component's causal, fold_safe and fold_fitted declarations, which may depend on its parameters.
+
+    fit_scopes lists, for a fold-fitted component, the pools the runner lets
+    it read: fitting.fit_scopes_of of the component built from these
+    parameters, its fit_scopes or its one fit_scope, whether a parameter or an
+    attribute declares them (train_deploy gathers those of its fold-fitted
+    sides). nested maps each nested parameter to that component's flags,
+    which a flag function of a component with nested parameters receives as
+    its second argument.
+    """
+    component = registry.get(kind, str(payload["id"]))
     params = {k: v for k, v in payload.items() if k != "id"}
-    out: dict[str, bool | None] = {}
-    for flag in ("causal", "fold_safe"):
+    nested = {
+        name: step_flags(registry, nested_kind, params[name])
+        for name, nested_kind in component.nested.items()
+        if isinstance(params.get(name), Mapping) and "id" in params[name]
+    }
+    out: dict[str, Any] = {}
+    for flag in ("causal", "fold_safe", "fold_fitted"):
         value = getattr(component, flag)
-        out[flag] = value(params) if callable(value) else value
+        if callable(value):
+            value = value(params, nested) if component.nested else value(params)
+        out[flag] = value
+    scopes: list[str] = []
+    if out["fold_fitted"]:
+        # The runner fits the built step on fit_scopes_of(step) and refuses a read of any other pool, so the
+        # verdict follows the same declaration, not only a parameter named fit_scope.
+        scopes = [str(scope) for scope in fit_scopes_of(registry.build(kind, str(payload["id"]), params))]
+    out["fit_scopes"] = list(dict.fromkeys(scopes))
+    out["nested"] = nested
+    return out
+
+
+def _with_nested(label: str, flags: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
+    """A step's flags and, labelled by parameter, the flags of every component nested in it."""
+    out = [(label, flags)]
+    for name, item in flags.get("nested", {}).items():
+        out += _with_nested(f"{label} parameter {name}", item)
     return out
 
 
@@ -540,7 +776,12 @@ def _component_sources(sections: Mapping[str, Any], registry: Registry) -> dict[
     """Source digests of the components this spec uses that live outside eegbench."""
     factories: dict[str, Callable[..., Any]] = {}
     for section, kind in COMPONENT_SECTIONS.items():
-        factories[section] = registry.get(kind, sections[section]["id"]).factory
+        component = registry.get(kind, sections[section]["id"])
+        factories[section] = component.factory
+        for name, nested_kind in component.nested.items():
+            nested = sections[section].get(name)
+            if isinstance(nested, Mapping) and "id" in nested:
+                factories[f"{section}.{name}"] = registry.get(nested_kind, str(nested["id"])).factory
     for control_id in sections["controls"]:
         factories[f"controls.{control_id}"] = registry.get("control", control_id).factory
     for position, step in enumerate(sections["preprocessing"]):

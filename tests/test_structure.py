@@ -64,16 +64,82 @@ def _probe(kind: str, seen: list, with_scores: bool = True) -> type:
     return Probe
 
 
+WAVEFORM_CHAIN = {"smoother": {"id": "none"}, "baseline": {"id": "none"}, "assembly": {"id": "flatten"}}
+
+
 def test_a_waveform_estimator_receives_the_epochs_themselves(local_registry: Registry) -> None:
     seen: list = []
     local_registry.register("estimator", "probe_waveform", _probe("waveform", seen))
-    spec = synthetic_spec(model={"id": "probe_waveform"}, execution={"n_jobs": 1, "device": "cuda:0"})
+    spec = synthetic_spec(
+        model={"id": "probe_waveform"}, execution={"n_jobs": 1, "device": "cuda:0"}, **WAVEFORM_CHAIN
+    )
     run(resolve_spec(spec, registry=local_registry), registry=local_registry)
     first = seen[0]
     assert first["shape"][1:] == (4, 200)
     assert first["device"] == "cuda:0"
     epochs = SyntheticAdapter(**{k: v for k, v in spec["dataset"].items() if k != "id"}).load(None)
     assert np.array_equal(first["x"][0], epochs.x[first["rows"][0]])
+
+
+@pytest.mark.parametrize(
+    ("chain", "named"),
+    [
+        pytest.param({"baseline": {"id": "whole_session_z"}}, ["baseline 'whole_session_z'"], id="baseline"),
+        pytest.param(
+            {"smoother": {"id": "kalman_local_level"}, "baseline": {"id": "causal_running_mean"},
+             "assembly": {"id": "contrast_lag", "band_contrasts": "adjacent_4", "lags_sec": [0, 5]}},
+            ["smoother 'kalman_local_level'", "baseline 'causal_running_mean'", "assembly 'contrast_lag'"],
+            id="stream-chain",
+        ),
+        pytest.param(
+            {"contrasts": {"id": "band_contrasts", "band_contrasts": "adjacent_4"},
+             "representation": {"order": ["features", "smoother", "contrasts", "baseline", "assembly"]}},
+            ["contrasts 'band_contrasts'"],
+            id="contrasts",
+        ),
+    ],
+)
+def test_a_waveform_estimator_with_a_chain_it_never_reads_is_refused_before_loading(
+    local_registry: Registry, monkeypatch: pytest.MonkeyPatch, chain: dict[str, Any], named: list[str]
+) -> None:
+    # The chain would enter the fingerprint and derived.causal without changing what the estimator reads.
+    def must_not_load(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a recording was read before the spec was refused")
+
+    monkeypatch.setattr(SyntheticAdapter, "load", must_not_load)
+    monkeypatch.setattr(SyntheticAdapter, "iter_recordings", must_not_load)
+    local_registry.register("estimator", "probe_waveform", _probe("waveform", []))
+    spec = synthetic_spec(model={"id": "probe_waveform"}, **{**WAVEFORM_CHAIN, **chain})
+    with pytest.raises(CapabilityError, match="reads the montage-selected waveform") as refused:
+        plan(resolve_spec(spec, registry=local_registry), registry=local_registry)
+    message = str(refused.value)
+    assert all(name in message for name in named)
+    others = {"smoother", "baseline", "assembly", "contrasts"} - {name.split()[0] for name in named}
+    assert not any(f"{section} '" in message for section in others)
+
+
+def test_a_waveform_estimator_with_shipped_features_is_refused() -> None:
+    from eegbench.runner import _waveform_chain_problems
+
+    class Step:
+        def __init__(self, step_id: str) -> None:
+            self.id = step_id
+
+    class Shipped:
+        id = "precomputed"
+        reads_waveform = False
+
+    class Waveform:
+        id = "probe_waveform"
+        input_kind = "waveform"
+
+    plain = {"contrasts": Step("none"), "smoother": Step("none"), "baseline": Step("none")}
+    problems = _waveform_chain_problems(Shipped(), plain, Step("flatten"), Waveform(), {})
+    assert len(problems) == 1 and "features 'precomputed' (shipped features)" in problems[0]
+    assert _waveform_chain_problems(Step("de_stft"), plain, Step("flatten"), Waveform(), {}) == []
+    design = type("Design", (), {"id": "logistic", "input_kind": "design"})()
+    assert _waveform_chain_problems(Shipped(), {**plain, "baseline": Step("whole_session_z")}, Step("x"), design,
+                                    {}) == []
 
 
 def test_a_feature_estimator_receives_unflattened_features(local_registry: Registry) -> None:

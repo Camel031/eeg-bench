@@ -47,8 +47,9 @@ TIE_TOLERANCE = 1e-12
 
 BOOTSTRAP_SEMANTICS = (
     "percentile interval over subjects resampled with replacement; model seeds, control seeds, "
-    "the fold assignment and the fitted models are held fixed, so this is a lower bound on the "
-    "real uncertainty, not all of it"
+    "the fold assignment and the fitted models are held fixed, and under verification pairs: sampled "
+    "so are the pair seeds and the pairs they drew, so this is a lower bound on the real uncertainty, "
+    "not all of it"
 )
 PERMUTATION_SEMANTICS = {
     "cell": (
@@ -66,6 +67,8 @@ PERMUTATION_SEMANTICS = {
 class UnitTable:
     """Scored units across all fold records, in integer codes.
 
+    For the regression task y_true and y_pred are float targets and
+    predictions instead, and n_classes is 0.
     group is the label group of each unit (the label is constant within it);
     cell is its subject-session cell; extras holds task-specific columns,
     including unit_keys, one string per unit that identifies it across records.
@@ -251,6 +254,144 @@ def decide(statistics: Mapping[str, Any], *, alpha: float) -> dict[str, Any]:
     else:
         branch = "not significant"
     return {"alpha": alpha, "significant": significant, "material": material, "branch": branch}
+
+
+RunKey = tuple[int | None, int]
+"""A run of fold records: (control seed, model seed), the control seed None when none was drawn."""
+
+PAIRED_RUNS_SEMANTICS = (
+    "each control arm run is paired with one main run (the same model seed, and the same control seed when a "
+    "streaming-order control draws one): primary minus arm per pair, then averaged over pairs; per_draw averages "
+    "the pairs of one draw over model seeds. The interval resamples subjects once per bootstrap draw for every "
+    "pair at once, holding the fitted models fixed, so it is a lower bound; it averages the same pairs as mean, "
+    "and a bootstrap draw under which one of them is undefined is left out and counted in undefined_draws"
+)
+REFIT_NULL_SEMANTICS = (
+    "each defined draw of the arm refits every fold, and its value is compared with the value of the main run it "
+    "is paired with; P = (1 + draws at least as good as their main run) / (defined draws + 1), so the smallest "
+    "P it can give is p_floor. It is not read by statistics.decision_rule"
+)
+
+
+def paired_runs_bootstrap(
+    task: StatisticalTask,
+    primary_records: Sequence[FoldRecord],
+    arm_records: Sequence[FoldRecord],
+    pairs: Sequence[tuple[RunKey, RunKey]],
+    *,
+    n: int | None = None,
+    seed: int | None = None,
+    confidence: float | None = None,
+) -> dict[str, Any]:
+    """The paired difference primary minus arm between each control arm run and the main run it is paired with.
+
+    pairs lists (arm run, primary run), each a (control seed, model seed)
+    key; the arm run's control seed is its draw. Every run's metric is taken
+    on its own records, a pair counts only when both values are defined, and
+    the differences are averaged pair by pair rather than as a difference of
+    two means. With n given, every bootstrap draw resamples subjects once
+    (the union of the runs' subjects) and recomputes every run under the same
+    weights; without it the interval is None. A bootstrap draw averages the
+    pairs mean averages (those defined at the observed weights), so the
+    interval describes the same pairs as the point estimate; a draw under
+    which any of them is undefined is left out and counted in
+    undefined_draws.
+    """
+    primary = _records_by_run(primary_records)
+    arm = _records_by_run(arm_records)
+    missing = [key for pair in pairs for key, side in zip(pair, (arm, primary)) if key not in side]
+    if missing:
+        raise SpecError(f"paired runs name run(s) {missing[:4]} that hold no fold record")
+    runs = sorted({("arm", key) for key, _ in pairs} | {("primary", key) for _, key in pairs}, key=repr)
+    tables = {run: task.unit_table((arm if run[0] == "arm" else primary)[run[1]]) for run in runs}
+    subjects = np.unique(np.concatenate([table.subjects for table in tables.values()])) if tables else np.array([])
+    positions = {run: np.searchsorted(subjects, table.subjects) for run, table in tables.items()}
+
+    def values(weights: np.ndarray) -> dict[Any, float]:
+        return {run: float(task.metric_under_weights(tables[run], weights[positions[run]])) for run in runs}
+
+    def differences(value: Mapping[Any, float]) -> np.ndarray:
+        return np.array([value[("primary", p)] - value[("arm", a)] for a, p in pairs], dtype=float)
+
+    observed = values(np.ones(len(subjects)))
+    per_draw: dict[str, dict[str, float | None]] = {}
+    for draw in dict.fromkeys(a[0] for a, _ in pairs):
+        defined = [
+            (observed[("primary", p)], observed[("arm", a)])
+            for a, p in pairs
+            if a[0] == draw and np.isfinite(observed[("primary", p)]) and np.isfinite(observed[("arm", a)])
+        ]
+        if defined:
+            main_mean = float(np.mean([value for value, _ in defined]))
+            arm_mean = float(np.mean([value for _, value in defined]))
+            per_draw[str(draw)] = {"primary": main_mean, "arm": arm_mean, "primary_minus_arm": main_mean - arm_mean}
+        else:
+            per_draw[str(draw)] = {"primary": None, "arm": None, "primary_minus_arm": None}
+    observed_differences = differences(observed)
+    kept = np.isfinite(observed_differences)
+    finite = observed_differences[kept]
+    out: dict[str, Any] = {
+        "per_draw": per_draw,
+        "mean": float(finite.mean()) if len(finite) else None,
+        "n_pairs": int(len(finite)),
+        "interval": None,
+        "semantics": PAIRED_RUNS_SEMANTICS,
+    }
+    if n is None or not len(finite):
+        return out
+    if confidence is None or not 0.0 < float(confidence) < 1.0:
+        raise SpecError(f"a paired interval needs a confidence in (0, 1), got {confidence}")
+    rng = np.random.default_rng(seed)
+    size = len(subjects)
+    draws = np.empty(int(n))
+    for position in range(int(n)):
+        weights = np.bincount(rng.integers(0, size, size=size), minlength=size).astype(float)
+        drawn = differences(values(weights))[kept]
+        draws[position] = drawn.mean() if np.isfinite(drawn).all() else np.nan
+    defined_draws = draws[np.isfinite(draws)]
+    tail = (1.0 - float(confidence)) / 2.0
+    out.update(
+        interval=[float(v) for v in np.quantile(defined_draws, [tail, 1.0 - tail])] if len(defined_draws) else None,
+        n=int(n),
+        seed=seed,
+        confidence=float(confidence),
+        undefined_draws=int(n - len(defined_draws)),
+    )
+    return out
+
+
+def refit_null(per_draw: Mapping[str, Mapping[str, Any]], higher_is_better: bool) -> dict[str, Any]:
+    """The refitted-label P value: how often a draw is at least as good as the main run it is paired with.
+
+    per_draw is the paired block's per_draw mapping; a draw whose arm or main
+    value is undefined is left out. A tie within floating-point rounding
+    counts as at least as good, as in the permutation null.
+    """
+    defined = [
+        (float(entry["primary"]), float(entry["arm"]))
+        for entry in per_draw.values()
+        if entry.get("primary") is not None and entry.get("arm") is not None
+    ]
+    if higher_is_better:
+        not_worse = sum(1 for main, value in defined if value >= main - TIE_TOLERANCE * max(1.0, abs(main)))
+    else:
+        not_worse = sum(1 for main, value in defined if value <= main + TIE_TOLERANCE * max(1.0, abs(main)))
+    count = len(defined)
+    return {
+        "n": count,
+        "not_worse": int(not_worse),
+        "p_value": float((1 + not_worse) / (count + 1)) if count else None,
+        "p_floor": float(1.0 / (count + 1)) if count else None,
+        "semantics": REFIT_NULL_SEMANTICS,
+    }
+
+
+def _records_by_run(records: Sequence[FoldRecord]) -> dict[RunKey, list[FoldRecord]]:
+    runs: dict[RunKey, list[FoldRecord]] = {}
+    for record in records:
+        key = (None if record.control_seed is None else int(record.control_seed), int(record.seed))
+        runs.setdefault(key, []).append(record)
+    return runs
 
 
 def paired_bootstrap(

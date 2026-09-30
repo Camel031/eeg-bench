@@ -12,6 +12,9 @@ commits.
 from __future__ import annotations
 
 import hashlib
+import importlib
+import importlib.metadata
+import importlib.util
 import inspect
 import os
 import platform
@@ -19,6 +22,8 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
+
+from eegbench.logs import get_logger
 
 
 @lru_cache(maxsize=1)
@@ -36,7 +41,8 @@ def source_digest() -> str:
 
 
 @lru_cache(maxsize=1)
-def versions() -> dict[str, str]:
+def versions() -> dict[str, str | None]:
+    """Package versions; torch, an optional extra, is null when it is not installed (see optional_version)."""
     import numpy
     import scipy
     import sklearn
@@ -52,7 +58,41 @@ def versions() -> dict[str, str]:
         "scipy": scipy.__version__,
         "scikit_learn": sklearn.__version__,
         "pyyaml": yaml.__version__,
+        "torch": optional_version("torch", "torch"),
     }
+
+
+def optional_version(module: str, distribution: str) -> str | None:
+    """The installed version of an optional package, or None when it cannot be found.
+
+    The version is read from the package metadata, which does not import the
+    package: importing torch takes over a second, and every resolved spec asks
+    for these versions whether or not it uses torch. Only a package that can be
+    found but carries no metadata is imported to read its __version__.
+    Installed is therefore not the same as importable: a broken installation
+    that has metadata but fails to import is still recorded with its version.
+    For torch that can only happen in a run that does not use it, because a
+    spec naming a torch estimator imports torch when it is resolved and is
+    refused there when the import fails. A package that is found, carries no
+    metadata and fails to import (or declares no __version__) is recorded as
+    None too, the value of a missing package, so the failure is logged as a
+    warning naming the package and the error, to tell the two apart.
+    """
+    if importlib.util.find_spec(module) is None:
+        return None
+    try:
+        return importlib.metadata.version(distribution)
+    except importlib.metadata.PackageNotFoundError:
+        pass
+    try:
+        return str(importlib.import_module(module).__version__)
+    except (ImportError, OSError, AttributeError) as error:
+        get_logger("environment").warning(
+            "package %s is present but its version cannot be read (%s: %s); the record gives its version as null, "
+            "as for a package that is not installed",
+            module, type(error).__name__, error,
+        )
+        return None
 
 
 def hardware() -> dict[str, str | int | None]:

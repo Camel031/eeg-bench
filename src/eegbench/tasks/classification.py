@@ -21,7 +21,8 @@ label code.
 
 What can be checked against the dataset's capabilities is checked in
 check_capabilities, before anything is loaded: the label space, the class
-weight names, the scored unit against the label level and the trial lengths,
+weight names, the class weight against the estimator's class_weight_support,
+the scored unit against the label level and the trial lengths,
 coverage against the longest trial, and, when the dataset declares the label
 of every trial, whether the training side of the folds holds two classes.
 """
@@ -37,6 +38,7 @@ from eegbench.capabilities import Capabilities
 from eegbench.context import FoldContext
 from eegbench.epochs import EpochIndex, LabelLevel
 from eegbench.errors import CapabilityError
+from eegbench.estimators.base import CLASS_WEIGHT_SUPPORT
 from eegbench.record import FoldRecord
 from eegbench.registry import register
 from eegbench.statistics import UnitTable
@@ -203,7 +205,8 @@ CLASSIFICATION_DOCS: dict[str, str] = {
     "class_weight": (
         "Class weight handed to the estimator at fit time: balanced, balanced_subsample, or a "
         "mapping naming every task label with a positive weight no larger than 1e12. null "
-        "weights every class equally. In this code only random_forest passes it on to sklearn."
+        "weights every class equally. random_forest, logistic, svm and gradient_boosting pass it "
+        "to sklearn, balanced_subsample only random_forest; lda refuses unequal weights."
     ),
     "label_space": (
         "Maps task labels to dataset labels, e.g. positive: [positive], not_positive: "
@@ -402,6 +405,7 @@ class ClassificationTask:
             )
         if labels_known:
             problems += self._class_weight_problems()
+        problems += self._class_weight_support_problems(estimator, estimator_id)
         kind = self.scored_unit
         level = capabilities.label_level
         if kind in ("template", "trial_mean") and level is LabelLevel.EPOCH:
@@ -449,6 +453,29 @@ class ClassificationTask:
             problems += self._training_class_problems(capabilities, protocol)
         return problems
 
+    def _class_weight_support_problems(self, estimator: Any, estimator_id: str) -> list[str]:
+        """A class weight the estimator declares it cannot honour; undeclared support counts as any."""
+        support = getattr(estimator, "class_weight_support", "any")
+        if support not in CLASS_WEIGHT_SUPPORT:
+            return [
+                f"estimator '{estimator_id}' declares class_weight_support {support!r}; use one of "
+                f"{', '.join(CLASS_WEIGHT_SUPPORT)}"
+            ]
+        weight = self.class_weight
+        if support == "uniform_only":
+            uniform = weight is None or (isinstance(weight, Mapping) and len(set(weight.values())) <= 1)
+            if not uniform:
+                return [
+                    f"{estimator_id} has no class weight, and the task asks for class_weight {weight!r}; set "
+                    "task.class_weight to null, or use an estimator that takes one"
+                ]
+        if support == "no_subsample" and weight == "balanced_subsample":
+            return [
+                f"{estimator_id} takes class_weight balanced or a mapping; balanced_subsample reweights a random "
+                "forest's bootstrap samples and has no meaning here; use balanced"
+            ]
+        return []
+
     def training_epochs_per_trial(self, capabilities: Capabilities) -> int | None:
         """The fewest training epochs any trial contributes after coverage, when the dataset says."""
         if capabilities.min_epochs_per_trial is None:
@@ -484,26 +511,30 @@ class ClassificationTask:
             return (self.label_names or ()).index(dataset_label)
         return next(position for position, (_, sources) in enumerate(self.label_space) if dataset_label in sources)
 
-    def permutation_problems(self, unit: str, label_level: LabelLevel | None = None) -> list[str]:
+    def permutation_problems(
+        self, unit: str, label_level: LabelLevel | None = None, *, subject: str = "label_permutation_null",
+        remedy: str | None = None,
+    ) -> list[str]:
+        """Why the labels cannot be permuted with unit, in messages about subject, ending with remedy if given."""
         level = label_level or self.label_level
         problems = []
         if unit not in PERMUTATION_UNITS:
-            problems.append(f"label_permutation_null.unit must be one of {', '.join(PERMUTATION_UNITS)}")
+            problems.append(f"{subject}.unit must be one of {', '.join(PERMUTATION_UNITS)}")
         if unit == "cell" and (self.scored_unit == "session_mean" or level in (LabelLevel.SESSION, LabelLevel.SUBJECT)):
             problems.append(
-                "label_permutation_null unit 'cell' permutes labels among the label groups inside a "
+                f"{subject} unit 'cell' permutes labels among the label groups inside a "
                 "subject-session cell, which cannot move a label inherited at the session or subject level; "
-                "use subject_flip"
+                f"{remedy or 'use subject_flip'}"
             )
         if unit == "cell" and level is LabelLevel.EPOCH:
             problems.append(
-                "label_permutation_null unit 'cell' would permute epoch labels one epoch at a time, but "
+                f"{subject} unit 'cell' would permute epoch labels one epoch at a time, but "
                 "neighbouring epochs are correlated in time and not exchangeable, which makes the null too narrow; "
-                "a block permutation is not implemented (docs/backlog.md), so use subject_flip on a binary label "
-                "space or declare no null"
+                "a block permutation is not implemented (docs/backlog.md), so "
+                f"{remedy or 'use subject_flip on a binary label space or declare no null'}"
             )
         if unit == "subject_flip" and self.n_classes not in (None, 2):
-            problems.append("label_permutation_null unit 'subject_flip' is defined for two classes")
+            problems.append(f"{subject} unit 'subject_flip' is defined for two classes")
         return problems
 
     def training_rows(self, index: EpochIndex, rows: np.ndarray) -> np.ndarray:

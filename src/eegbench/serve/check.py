@@ -293,15 +293,17 @@ def _group_before_moves(fingerprint: Fingerprint, moves: Mapping[str, int]) -> s
 
 
 def _base_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
-    """The spec the service will work from, refused when it asks the service to read or write where it may not.
+    """The spec the service will work from, refused when it sets something only the service decides.
 
     Two things a spec may carry are the service's to decide and not the page's
     to send. `extends` names a file on this machine, and a service that read it
     would run, fingerprint and publish whatever that file happens to hold. The
     locked paths name where the run caches, where it saves and where it looks
-    for data; the service sets those itself. Both are refused rather than
-    quietly dropped, so a person is told why their spec was not run instead of
-    finding that the service ran something else.
+    for data, which the service sets itself, and execution.num_workers, which it
+    holds at 0 because DataLoader workers are processes of their own that the
+    service's cap on execution.n_jobs does not count. Both are refused rather
+    than quietly dropped, so a person is told why their spec was not run instead
+    of finding that the service ran something else.
     """
     if not isinstance(spec, Mapping):
         raise SpecError(f"a spec must be a mapping, got {type(spec).__name__}")

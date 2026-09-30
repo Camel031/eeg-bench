@@ -55,6 +55,21 @@ class StreamLayout:
     def from_order(cls, index: EpochIndex, order: Sequence[int] | np.ndarray) -> "StreamLayout":
         return cls(index=index, order=np.asarray(order, dtype=np.int64))
 
+    def restrict(self, rows: Sequence[int] | np.ndarray) -> "StreamLayout":
+        """The layout of index.select(rows): the kept rows, streamed in the order this layout streams them.
+
+        rows must be sorted and distinct, the way the fold-fitted runner takes
+        them, so row i of the restricted index is rows[i]. Dropping rows keeps
+        each recording's rows contiguous, so the result is a valid layout.
+        """
+        rows = np.asarray(rows, dtype=np.int64)
+        if rows.ndim != 1 or (len(rows) > 1 and np.any(np.diff(rows) <= 0)):
+            raise ValueError("restrict takes sorted, distinct row indices")
+        if len(rows) and (rows[0] < 0 or rows[-1] >= self.index.n_epochs):
+            raise ValueError(f"restrict got rows outside the layout's {self.index.n_epochs} rows")
+        kept = self.order[np.isin(self.order, rows)]
+        return StreamLayout(index=self.index.select(rows), order=np.searchsorted(rows, kept))
+
     @property
     def recordings(self) -> np.ndarray:
         return np.unique(self.index.recording_key())

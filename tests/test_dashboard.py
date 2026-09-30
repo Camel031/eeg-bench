@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from conftest import synthetic_spec
@@ -103,6 +104,93 @@ def test_verification_fold_values_are_the_eer_of_each_run(loaded: list[tuple[Pat
     record = loaded[3][1]
     folds = _task(record).fold_values(record.folds)
     assert {cell["run"]: cell["value"] for cell in folds} == pytest.approx(record.summary["per_run"])
+
+
+def _regression_spec() -> dict[str, Any]:
+    return {
+        "run": {"name": "regression"},
+        "dataset": {"id": "synthetic", "n_subjects": 3, "n_sessions": 2, "n_trials": 6, "epochs_per_trial": 6,
+                    "n_channels": 3, "effect_size": 1.0, "seed": 0, "target": "label"},
+        "features": {"id": "de_stft"},
+        "protocol": {"id": "within_subject_cross_session"},
+        "task": {"id": "regression"},
+        "model": {"id": "ridge"},
+        "seeds": {"model": [0]},
+        "execution": {"n_jobs": 1},
+    }
+
+
+def test_a_regression_record_carries_the_mae_of_each_fold_and_of_each_run(tmp_path: Path) -> None:
+    record = run(resolve_spec(_regression_spec()))
+    record.save(tmp_path / "regression.json")
+    found, unreadable = collect_records([tmp_path])
+    assert not unreadable
+    (entry,) = build_payload(found, sources=["records"], paired_n=50)["records"]
+    assert entry["task"]["id"] == "regression" and entry["task"]["metric"] == "mae"
+    assert entry["task"]["higher_is_better"] is False
+    assert entry["summary"]["per_run"] == pytest.approx(record.summary["per_run"])
+    assert "confusion_per_run" not in entry["summary"]
+    for fold, saved in zip(entry["folds"], record.folds, strict=True):
+        scored = np.asarray(saved.rows["scored"], dtype=bool)
+        errors = np.abs(np.asarray(saved.rows["y_true"])[scored] - np.asarray(saved.rows["y_pred"])[scored])
+        assert fold["value"] == pytest.approx(float(errors.mean()))
+        assert fold["n_units"] == int(scored.sum())
+
+
+def test_the_run_view_gives_a_regression_record_its_own_panel_instead_of_the_confusion_matrix() -> None:
+    import eegbench.dashboard.page as page
+
+    template = page._template()
+    assert "function regressionPanel(r)" in template
+    dispatch = template.split("function viewRun(id)", 1)[1].split("timingPanel(r)", 1)[0]
+    assert 't === "regression" ? regressionPanel(r)' in dispatch
+    assert 'mae: "Mean absolute error (MAE)"' in template and 'pearson: "Pearson r"' in template
+
+
+def _page_function(template: str, name: str) -> str:
+    """The source of one top-level function of the page script, up to the next top-level function."""
+    start = template.index(f"\nfunction {name}(")
+    end = template.find("\nfunction ", start + 1)
+    return template[start:end]
+
+
+def test_the_regression_panel_keeps_no_copy_of_the_per_fold_values_that_could_drop_an_unscored_fold() -> None:
+    import eegbench.dashboard.page as page
+
+    template = page._template()
+    regression = _page_function(template, "regressionPanel")
+    assert "r.folds" not in regression and "per_run" not in regression
+    # the per-fold values panel the run view shows beside it keeps every fold, one without a value included
+    assert "const folds = asArr(r.folds).filter(isObj);" in _page_function(template, "foldStripPanel")
+    dispatch = template.split("function viewRun(id)", 1)[1].split("timingPanel(r)", 1)[0]
+    assert 't === "verification" ? verificationPanel(r) : foldStripPanel(r)' in dispatch
+
+
+def test_the_run_view_gives_an_identification_record_its_own_panel_and_names_its_metric() -> None:
+    import eegbench.dashboard.page as page
+
+    template = page._template()
+    dispatch = template.split("function viewRun(id)", 1)[1].split("timingPanel(r)", 1)[0]
+    assert 't === "identification" ? identificationPanel(r)' in dispatch
+    assert "function identificationPanel(r)" in template
+    names = _page_function(template, "metricName")
+    assert 'rank1: "Rank-1 accuracy"' in names and '"Top-"' in names
+
+
+def test_the_task_panels_leave_the_aggregation_note_to_the_headline_card_so_the_run_view_shows_it_once() -> None:
+    import eegbench.dashboard.page as page
+
+    template = page._template()
+    assert "s.aggregation_note" in _page_function(template, "heroCard")
+    for name in ("regressionPanel", "identificationPanel"):
+        assert "aggregation_note" not in _page_function(template, name), name
+
+
+def test_the_leak_card_says_when_its_accuracy_is_a_mean_over_control_seeds() -> None:
+    import eegbench.dashboard.page as page
+
+    leak = _page_function(page._template(), "leakControlRows")
+    assert '"Mean accuracy over " + accuracies.length + " control seeds"' in leak
 
 
 def test_groups_and_differences_come_from_the_comparison_engine(

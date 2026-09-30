@@ -19,7 +19,12 @@ change that could alter their contents misses:
   source digest of any of those three components registered from outside
   eegbench (its file, or every file of the package it lives in). Editing the
   extraction code, a parameter, or a data file therefore misses; editing code
-  such a component imports from outside its own package does not.
+  such a component imports from outside its own package does not. The key
+  also names the entry format, FEATURE_CACHE_FORMAT, which moves whenever
+  the stored columns change (format 2 added the stimulus_id and
+  session_onset_sec index columns, format 3 the features' channel_kind and
+  the index's regression target with its name), and an entry that lacks a
+  column is read as a miss and computed again.
 
 The design document asks for the cache key to be the fingerprint of all six
 representation cells. Only the first three are cached here: baseline,
@@ -43,6 +48,9 @@ from eegbench.logs import get_logger
 from eegbench.spec.fingerprint import digest
 
 log = get_logger("cache")
+
+FEATURE_CACHE_FORMAT = 3
+"""Version of the stored feature entry; part of the key, so entries in an older layout are never read."""
 
 
 def atomic_write_bytes(path: Path, payload: bytes) -> None:
@@ -117,6 +125,7 @@ class FeatureCache:
                 "data": manifest,
                 "code": versions(),
                 "components": dict(sources),
+                "format": FEATURE_CACHE_FORMAT,
             },
             length=24,
         )
@@ -150,12 +159,17 @@ class FeatureCache:
                 fs=meta["fs"],
                 label_names=tuple(meta["label_names"]),
                 hop_sec=meta["hop_sec"],
+                stimulus_id=arrays["stimulus_id"],
+                session_onset_sec=arrays["session_onset_sec"],
+                target=arrays["target"] if meta["target_name"] is not None else None,
+                target_name=meta["target_name"],
             )
             features = FeatureSet(
                 index=index,
                 x=arrays["x"],
                 ch_names=tuple(meta["ch_names"]),
                 band_names=tuple(meta["band_names"]),
+                channel_kind=meta["channel_kind"],
             )
         log.info("feature cache hit %s", key)
         return features, meta["extras"]
@@ -173,6 +187,7 @@ class FeatureCache:
         self.directory.mkdir(parents=True, exist_ok=True)
         index = features.index
         temporary = self.directory / f"{key}.tmp{os.getpid()}.npz"
+        target = {} if index.target is None else {"target": index.target}
         np.savez(
             temporary,
             x=features.x,
@@ -181,6 +196,9 @@ class FeatureCache:
             trial_id=index.trial_id,
             label=index.label,
             onset_sec=index.onset_sec,
+            stimulus_id=index.stimulus_id,
+            session_onset_sec=index.session_onset_sec,
+            **target,
         )
         os.replace(temporary, self.directory / f"{key}.npz")
         meta = {
@@ -190,6 +208,8 @@ class FeatureCache:
             "hop_sec": index.hop_sec,
             "ch_names": list(features.ch_names),
             "band_names": list(features.band_names),
+            "channel_kind": features.channel_kind,
+            "target_name": index.target_name,
             "extras": dict(extras),
         }
         atomic_write_bytes(self.directory / f"{key}.json", json.dumps(meta).encode("utf-8"))

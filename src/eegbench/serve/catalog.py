@@ -71,9 +71,14 @@ SECTION_ORDER: tuple[str, ...] = (
 """The order the page lists sections in: the pipeline first, then how it is run."""
 
 LOCKED_PATHS: frozenset[str] = frozenset(
-    {"execution.cache_dir", "execution.results_dir", "execution.data_roots"}
+    {"execution.cache_dir", "execution.results_dir", "execution.data_roots", "execution.num_workers"}
 )
-"""Fields the service sets itself; the page shows them and never sends them."""
+"""Fields the service sets itself; the page shows them and never sends them.
+
+`execution.num_workers` is held at its default of 0: every DataLoader worker a
+torch estimator starts is a process of its own, which the service's cap on
+`execution.n_jobs` does not count, so a page that could raise it could take
+more of a shared machine than that cap allows."""
 
 NOT_SWEEPABLE_SECTIONS: frozenset[str] = frozenset({"run", "execution", "preprocessing"})
 """Sections no sweep axis may name: the run name identifies a sweep's records, the
