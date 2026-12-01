@@ -1,18 +1,32 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "eegbench"
 version = "0.1.0"
-description = "Swappable EEG experiment pipeline with protocol-level comparability guarantees"
+description = "Swappable EEG experiment pipeline where the system decides whether two runs may be compared"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Yi-Cian Huang" }]
 requires-python = ">=3.11"
+keywords = ["eeg", "benchmark", "reproducibility", "machine-learning", "neuroscience"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+]
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
     "scikit-learn>=1.4",
     "PyYAML>=6.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/Camel031/eeg-bench"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-timeout>=2.3"]
@@ -30,9 +44,5 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-# No test in this repository may hang a run. The slowest test takes about seven seconds, and the longest
-# wait any test is written to make is ninety seconds with a sixty second teardown after it, so five minutes
-# is far above anything legitimate and far below forever. A test that reaches it is a defect, not a slow
-# machine: pytest-timeout ends it with the stack it was in, so the run goes red with a name instead of
-# being killed by CI for taking too long.
+# The slowest test takes seconds; a test that reaches this limit is hung, and pytest-timeout reports where.
 timeout = 300
