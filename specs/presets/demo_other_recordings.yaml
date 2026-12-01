@@ -1,4 +1,4 @@
-# Milestone chain on other synthetic recordings (a different common ground)
+# The random-forest causal chain on other synthetic recordings (a different common ground)
 #
 # Demo preset on synthetic recordings. The synthetic generator seed differs, so the data differ; a comparison with the other demo_* records is refused.
 # Every demo_* preset shares the dataset, protocol, task, controls and seeds, so their records land in one

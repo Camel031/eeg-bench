@@ -347,7 +347,7 @@ def test_malformed_edf_signal_headers_are_refused(tmp_path: Path, change: dict, 
 
 def test_unknown_signals_and_ranges_outside_the_recording_are_refused(tmp_path: Path) -> None:
     header = read_edf_header(_write_edf(tmp_path / "rec.edf", _signals(), 5))
-    with pytest.raises(MissingDataError, match="no signal labelled 'O1'"):
+    with pytest.raises(MissingDataError, match="no signal labeled 'O1'"):
         read_edf_data(header, ["O1"])
     with pytest.raises(MissingDataError, match="EDF Annotations"):
         read_edf_data(header, ["EDF Annotations"])

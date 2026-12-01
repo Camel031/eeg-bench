@@ -512,7 +512,7 @@ def test_identity_labels_under_classification_within_subject_are_refused_by_the_
     tmp_path: Path,
 ) -> None:
     root, _ = _tree(tmp_path)
-    with pytest.raises(ShortcutBlocked, match="recognising the person"):
+    with pytest.raises(ShortcutBlocked, match="recognizing the person"):
         plan(resolve_spec(_spec(root, label="identity")))
 
 

@@ -6,7 +6,7 @@ values in circulation and the reset policy decided by how long a slice the
 caller happened to pass in. Here alpha, the initial gain and the reset policy
 are all spec parameters.
 
-The design document writes the gain curve as `gain_ramp: [0.50, 0.05]`. For a
+A gain curve can be written as `gain_ramp: [0.50, 0.05]`. For a
 local-level filter the curve is not a free schedule: the steady-state gain is
 alpha, and the first gain is set by the initial state variance. So the ramp is
 accepted as a spelling of those two numbers and refused if its steady state
@@ -289,10 +289,10 @@ EWMA_CHOICE_DOCS: dict[str, dict[Any, str]] = {
     choice_docs=EWMA_CHOICE_DOCS,
 )
 class Ewma:
-    """Fixed-gain exponential moving average of the level, parameterised by half life or by alpha.
+    """Fixed-gain exponential moving average of the level, parameterized by half life or by alpha.
 
-    This smooths; it does not standardise. The source pipeline's half-life
-    z-scoring EWMA is a normaliser: use the baseline ewma_z (baseline: {id:
+    This smooths; it does not standardize. The source pipeline's half-life
+    z-scoring EWMA is a normalizer: use the baseline ewma_z (baseline: {id:
     ewma_z}) for it.
 
     A half life turns into a gain through the hop, and a gain given as alpha

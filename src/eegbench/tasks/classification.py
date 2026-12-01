@@ -13,7 +13,7 @@ form is an ordered list of [task label, sorted dataset labels] pairs and that
 order is part of the fingerprint. class_weight written as a mapping names task
 labels, and every task label must be named.
 
-scored_unit is decided when summarising, from per-epoch predictions and class
+scored_unit is decided when summarizing, from per-epoch predictions and class
 probabilities stored in the fold record: epoch, a template of k consecutive
 epochs, a trial average, or a session average. Changing it never refits. A
 vote that ties, by majority or by summed probability, goes to the lowest
@@ -454,7 +454,7 @@ class ClassificationTask:
         return problems
 
     def _class_weight_support_problems(self, estimator: Any, estimator_id: str) -> list[str]:
-        """A class weight the estimator declares it cannot honour; undeclared support counts as any."""
+        """A class weight the estimator declares it cannot honor; undeclared support counts as any."""
         support = getattr(estimator, "class_weight_support", "any")
         if support not in CLASS_WEIGHT_SUPPORT:
             return [
@@ -529,8 +529,8 @@ class ClassificationTask:
         if unit == "cell" and level is LabelLevel.EPOCH:
             problems.append(
                 f"{subject} unit 'cell' would permute epoch labels one epoch at a time, but "
-                "neighbouring epochs are correlated in time and not exchangeable, which makes the null too narrow; "
-                "a block permutation is not implemented (docs/backlog.md), so "
+                "neighboring epochs are correlated in time and not exchangeable, which makes the null too narrow; "
+                "a block permutation is not implemented yet, so "
                 f"{remedy or 'use subject_flip on a binary label space or declare no null'}"
             )
         if unit == "subject_flip" and self.n_classes not in (None, 2):

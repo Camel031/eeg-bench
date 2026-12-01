@@ -80,10 +80,10 @@ RANDOM_FOREST_REGRESSOR_DOCS: dict[str, str] = {
 
 RANDOM_FOREST_REGRESSOR_CHOICE_DOCS: dict[str, dict[Any, str]] = {
     "criterion": {
-        "squared_error": "Splits minimise the squared error, the variance of the targets in each branch.",
-        "absolute_error": "Splits minimise the absolute error around each branch's median target.",
-        "friedman_mse": "Splits minimise the squared error with Friedman's improvement score.",
-        "poisson": "Splits minimise the Poisson deviance; the targets must be non-negative with a positive sum.",
+        "squared_error": "Splits minimize the squared error, the variance of the targets in each branch.",
+        "absolute_error": "Splits minimize the absolute error around each branch's median target.",
+        "friedman_mse": "Splits minimize the squared error with Friedman's improvement score.",
+        "poisson": "Splits minimize the Poisson deviance; the targets must be non-negative with a positive sum.",
     },
 }
 

@@ -1,6 +1,6 @@
 """What the plan refuses or warns about before any recording is read.
 
-Each test pins one finding of the third audit round: a mistake the spec or
+Each test pins one case: a mistake the spec or
 the data makes visible before loading has to be refused during negotiation,
 with a refusal the CLI can tell from a crash, rather than after the features
 were computed or not at all. The tests that claim "before loading" use the

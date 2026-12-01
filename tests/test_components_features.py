@@ -6,7 +6,7 @@ hjorth and kurtosis are checked against straightforward per-channel numpy
 loops (and scipy.stats.kurtosis), including the values chosen for flat
 signals. Every extractor works on one epoch at a time, so changing a later
 epoch never changes an earlier row. The low12 band set is the twelve 1 Hz
-bands of the the earlier probe code Dortmund probes, and every feature that takes bands
+bands of the earlier Dortmund probes, and every feature that takes bands
 accepts it. Each feature also runs end to end on the synthetic dataset, and
 the refusals it can make before loading happen before any recording is read.
 """

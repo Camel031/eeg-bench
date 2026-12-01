@@ -1,18 +1,15 @@
-# The default configuration of the design document's section 16, written
-# literally, so it can be inherited with `extends: presets/design_section16.yaml`.
+# The SEED random-forest causal baseline as its short written summary states it,
+# so it can be inherited with `extends: presets/seed_rf_summary_defaults.yaml`.
 #
-# This is NOT the configuration that produced 0.787. Section 16 says it is,
-# but the script that printed that number differs in five places: the
-# representation order (smoother before baseline), the lags ([0, 15]), the
-# metric (pooled plain accuracy), the float32 rounding of the features, and
-# where the band contrasts are taken (before the baseline, as a step of their
-# own, rather than inside the assembly).
-# specs/seed_rf_causal_baseline.yaml follows the script; see
-# docs/design_deviations.md, section one. The model seeds are the five listed
-# in the design document's section 2.1 example, since section 16 names none.
+# The script that produced the baseline's number differs from this summary in five
+# places: the representation order (smoother before baseline), the lags ([0, 15]),
+# the metric (pooled plain accuracy), the float32 rounding of the features, and
+# where the band contrasts are taken (before the baseline, as a step of their own,
+# rather than inside the assembly). specs/seed_rf_causal_baseline.yaml follows the
+# script, and tests/test_shipped_specs.py checks that these are the only differences.
 
 run:
-  name: design_section16
+  name: seed_rf_summary_defaults
 
 dataset:
   id: seed
@@ -61,7 +58,7 @@ controls:
   clip_order_permutation:
     enabled: true
     variant: calibration_first
-    # Section 16 does not say how the permutation is drawn; the source pipeline
+    # The summary does not say how the permutation is drawn; the source pipeline
     # walks one generator across all recordings, so that is what is written here.
     rng_scope: global_walk
 

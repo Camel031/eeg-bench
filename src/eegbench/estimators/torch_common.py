@@ -7,7 +7,7 @@ missing installation is refused there with a message naming the extra.
 
 A fit depends only on its inputs, its parameters and the model seed. It runs
 inside a fork of torch's random number generator seeded with
-torch.manual_seed(seed), so the weight initialisation and dropout come from the
+torch.manual_seed(seed), so the weight initialization and dropout come from the
 seed, and the batch order comes from a separate generator seeded with the same
 seed and drawn in the fitting process, so the number of DataLoader workers
 does not change the result; the global generator is restored afterwards.
@@ -43,7 +43,7 @@ no_subsample and it is refused before loading, and again here. The number of
 DataLoader worker processes is the fold metadata's num_workers
 (execution.num_workers), 0 when the metadata carries none. Tensors are float32.
 
-A fitted network predicts in eval mode (dropout off, batch-normalisation
+A fitted network predicts in eval mode (dropout off, batch-normalization
 statistics frozen), batch_size rows at a time. decision_scores are its softmax
 probabilities, columns in the order of `classes` (the classes of the training
 rows), and predict is the class with the highest probability, the first one on
@@ -278,7 +278,7 @@ class FittedNetwork:
         return self._classes
 
     def prepare(self, x: np.ndarray) -> np.ndarray:
-        """The input as the network sees it (standardised, when the estimator standardises)."""
+        """The input as the network sees it (standardized, when the estimator standardizes)."""
         return self._prepare(np.asarray(x, dtype=np.float64))
 
     def decision_scores(self, x: np.ndarray) -> np.ndarray | None:

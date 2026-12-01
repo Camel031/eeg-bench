@@ -1,6 +1,6 @@
 """The dataset readers and adapters refuse what they cannot read while planning, and read each file's bytes once.
 
-Regression tests for verified review findings. Headers refuse counts and rates
+Regression tests for bugs found earlier. Headers refuse counts and rates
 that describe no recording (a fractional or infinite count, an infinite rate,
 epoched data) before any sample is read, naming the file, and reading a header
 does not copy its embedded samples; a malformed EDF header is refused once,

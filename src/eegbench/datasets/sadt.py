@@ -1,4 +1,4 @@
-"""SADT: Cao 2019 sustained-attention driving, lane-departure trials labelled alert or drowsy.
+"""SADT: Cao 2019 sustained-attention driving, lane-departure trials labeled alert or drowsy.
 
 The release (figshare 6427334) is one EEGLAB .set per drive, samples embedded,
 recorded at 500 Hz, named s<subject>_<yymmdd>[_<part>]<m|n>.set. The grouping
@@ -29,7 +29,7 @@ shorter history they have; alert (0) when RT and global RT are both below
 alert_factor x alert-RT, drowsy (1) when both are above drowsy_factor x
 alert-RT, and every other trial is left out. A session with fewer than two
 valid RTs has no label at all. Trial ids number every deviation-response pair
-of the file from 1 in event order, before labelling, so a trial keeps its id
+of the file from 1 in event order, before labeling, so a trial keeps its id
 whatever the label parameters. Event order is time order: a file whose
 deviation onsets do not increase along its event list is refused, as one with
 two deviations at the same sample is, so trial ids, and the natural stream
@@ -43,9 +43,9 @@ session_onset_sec its start in the recording, so capabilities.session_onset
 is exact. The onset is the latency minus
 one (EEGLAB latencies are 1-based; every released latency is a whole sample),
 mapped to floor(onset x up / down) at the target rate. A window that would
-start before the recording or end after it drops its trial after labelling, so
+start before the recording or end after it drops its trial after labeling, so
 it still counts towards alert-RT and the global RTs, as in prep_sadt.py. A
-recording left without any labelled trial is left out with a warning.
+recording left without any labeled trial is left out with a warning.
 
 The stream is those windows back to back, in trial order, so it is time
 ordered but not contiguous: consecutive windows are seconds to minutes apart
@@ -79,7 +79,7 @@ matches its manifest row and is refused.
 
 Capabilities: trial ids differ between recordings, so capabilities.trial_ids is
 their union and capabilities.trial_ids_by_recording lists each recording's own
-labelled trials, read from the headers and events, so the planning skeleton
+labeled trials, read from the headers and events, so the planning skeleton
 holds exactly the trials each recording will yield rather than every trial id
 in every recording. trial_labels is empty (a trial id carries no fixed
 label across recordings) and each recording's labels are in
@@ -91,7 +91,7 @@ same_eeg_files keeps the s05 duplicate visible in the recordings as well.
 A regression target: target reaction_time puts each trial's own RT, in
 seconds, (response - deviation) / native rate as the label rule computes it,
 on every epoch of the trial (EpochIndex.target, declared at the trial level).
-The trials are the labelled ones either way, the alert and drowsy trials the
+The trials are the labeled ones either way, the alert and drowsy trials the
 Cui rule keeps, so the target covers the two ends of the RT range and not the
 trials in between; a regression on it is not a regression over every valid
 trial. The default, none, carries no target and reads as before.
@@ -181,7 +181,7 @@ SADT_DOCS: dict[str, str] = {
     "trial_window_sec": (
         "Seconds of signal a lane-departure trial contributes: the window that ends at its deviation onset "
         "(event 251 or 252). A trial whose window would start before the recording or end after it is dropped "
-        "after labelling. Must be a whole number of samples at fs."
+        "after labeling. Must be a whole number of samples at fs."
     ),
     "rt_min_sec": (
         "Shortest valid reaction time in seconds. RT runs from the deviation onset to the response onset (event "
@@ -207,7 +207,7 @@ SADT_DOCS: dict[str, str] = {
     ),
     "channel_names": CHANNEL_NAMES_DOC,
     "target": (
-        "Continuous target the epochs carry for the regression task. The trials stay the labelled alert and "
+        "Continuous target the epochs carry for the regression task. The trials stay the labeled alert and "
         "drowsy ones either way, so a reaction_time target spans the two ends of the RT range, not the trials "
         "between them."
     ),
@@ -248,7 +248,7 @@ class _Facts:
 
 @dataclass(frozen=True)
 class _Trials:
-    """The labelled trials of a recording whose window fits, in event order."""
+    """The labeled trials of a recording whose window fits, in event order."""
 
     trial_ids: np.ndarray
     labels: np.ndarray
@@ -323,7 +323,7 @@ def label_trials(
     choice_docs=SADT_CHOICE_DOCS,
 )
 class SadtAdapter:
-    """The SADT driving dataset: lane-departure trials labelled alert or drowsy from reaction times."""
+    """The SADT driving dataset: lane-departure trials labeled alert or drowsy from reaction times."""
 
     id = "sadt"
     identity_fields = ("sha256",)
@@ -464,7 +464,7 @@ class SadtAdapter:
                 yielded += 1
         if yielded == 0:
             raise CapabilityError(
-                "the requested subject and session selection matches no SADT recording with a labelled trial"
+                "the requested subject and session selection matches no SADT recording with a labeled trial"
             )
 
     def load(self, root: Path | None) -> EpochSet:
@@ -535,7 +535,7 @@ class SadtAdapter:
         return chosen, warnings
 
     def _resolved(self, root: Path | None) -> tuple[list[tuple[_Recording, _Trials]], list[str], tuple[str, ...]]:
-        """The selected recordings that have a labelled trial, the plan warnings, and the channel names."""
+        """The selected recordings that have a labeled trial, the plan warnings, and the channel names."""
         chosen, warnings = self._selection(root)
         kept: list[tuple[_Recording, _Trials]] = []
         empty: list[str] = []
@@ -550,11 +550,11 @@ class SadtAdapter:
             channels.setdefault(self._channels(facts.labels)[1], recording.file)
         if empty:
             warnings.append(
-                f"{len(empty)} selected SADT recording(s) have no labelled trial whose window fits and are left "
+                f"{len(empty)} selected SADT recording(s) have no labeled trial whose window fits and are left "
                 f"out: {', '.join(empty)}"
             )
         if not kept:
-            raise CapabilityError("no selected SADT recording has a labelled trial whose window fits in the recording")
+            raise CapabilityError("no selected SADT recording has a labeled trial whose window fits in the recording")
         if len(channels) > 1:
             listed = "; ".join(f"{file}: {list(names)}" for names, file in channels.items())
             raise MissingDataError(f"the selected SADT recordings disagree on their channels: {listed}")

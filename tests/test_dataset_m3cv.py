@@ -33,7 +33,7 @@ from eegbench.spec.fingerprint import values_equal
 
 REAL_ROOT = Path("D:/m3cv_full")
 
-ENROLMENT = [
+ENROLLMENT = [
     ("Enrollment", subject, 1, task)
     for subject in ("sub001", "sub002", "sub003")
     for task in (2, 1, 3, 1, 3, 2)
@@ -51,7 +51,7 @@ SESSION_TWO = [
     ("Testing", "None", 2, 2),
     ("Testing", "sub002", 2, 2),
 ]
-LAYOUT = ENROLMENT + SESSION_TWO
+LAYOUT = ENROLLMENT + SESSION_TWO
 """Epoch files in EpochID order; Calibration and Testing ids interleave, as they do in the release."""
 
 
@@ -390,9 +390,9 @@ def test_a_changed_epoch_file_or_task_assignment_changes_the_recording_row(m3cv_
     epoch_id, subject, session, _, usage = text[1].split(",")
     text[1] = ",".join([epoch_id, subject, session, "3", usage])
     path.write_text("\n".join(text) + "\n", encoding="utf-8")
-    relabelled = {(r["subject_id"], r["session_id"]): r for r in M3cvAdapter().manifest(m3cv_root)}
-    assert relabelled[(1, 2)]["info_sha256"] != after[(1, 2)]["info_sha256"]
-    assert relabelled[(1, 2)]["sha256"] == after[(1, 2)]["sha256"]
+    relabeled = {(r["subject_id"], r["session_id"]): r for r in M3cvAdapter().manifest(m3cv_root)}
+    assert relabeled[(1, 2)]["info_sha256"] != after[(1, 2)]["info_sha256"]
+    assert relabeled[(1, 2)]["sha256"] == after[(1, 2)]["sha256"]
 
 
 def test_re_reading_one_recording_gives_the_epochs_the_full_pass_gave(m3cv_root: Path) -> None:
@@ -430,7 +430,7 @@ def test_the_default_identity_label_plans_a_verification_run(m3cv_root: Path) ->
 
 
 def test_classification_of_identity_on_a_within_subject_split_is_blocked(m3cv_root: Path) -> None:
-    with pytest.raises(ShortcutBlocked, match="recognising the person"):
+    with pytest.raises(ShortcutBlocked, match="recognizing the person"):
         plan(resolve_spec(_m3cv_spec(m3cv_root, label="identity")))
 
 

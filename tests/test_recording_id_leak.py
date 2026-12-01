@@ -1,7 +1,7 @@
 """The recording-id leak diagnostic: how well the assembled features name the recording they came from.
 
-The source probe (the source pipeline norm_diagnostic.py, band_ref.py, bandpair.py)
-labelled every row with its recording, sorted by (subject, session), kept every
+The source probe (source pipeline norm_diagnostic.py, band_ref.py, bandpair.py)
+labeled every row with its recording, sorted by (subject, session), kept every
 sixth row and ran an unshuffled three-fold cross_val_score of a sqrt-feature
 random forest with random_state 42; norm_diagnostic also reported the ratio of
 between-recording to within-recording variance. grouping none reproduces that

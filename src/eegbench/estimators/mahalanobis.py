@@ -1,22 +1,22 @@
 """Mahalanobis distance: a scorer that learns a covariance from training subjects.
 
 The fit estimates how design rows vary within a subject. Each training row is
-centred on the mean of its own subject's training rows, and the pooled
-within-subject covariance is S = C'C / n over the n centred rows C (population
-normalisation, ddof 0, no further mean removed). S is then shrunk toward a
+centered on the mean of its own subject's training rows, and the pooled
+within-subject covariance is S = C'C / n over the n centered rows C (population
+normalization, ddof 0, no further mean removed). S is then shrunk toward a
 scaled identity, (1 - s) S + s (trace(S) / p) I for p columns: with shrinkage
-ledoit_wolf, s is sklearn's Ledoit-Wolf coefficient for the centred rows
-(LedoitWolf with assume_centered, since the rows are already centred), and a
+ledoit_wolf, s is sklearn's Ledoit-Wolf coefficient for the centered rows
+(LedoitWolf with assume_centered, since the rows are already centered), and a
 number from 0 to 1 fixes s directly.
 
-Templates follow cosine's contract: a template is the mean of its enrolment
+Templates follow cosine's contract: a template is the mean of its enrollment
 rows. The score of a probe against a template is minus the Mahalanobis
 distance between them under the shrunk covariance, so a higher score means
 more similar and a probe equal to its template scores 0. The covariance is
 learned, so the protocol must give training subjects disjoint from the
 gallery. A fold with fewer than two training rows, or whose shrunk covariance
 is singular (numpy's default matrix-rank tolerance), is refused: it happens,
-for example, with shrinkage 0 and fewer centred rows than columns, or when
+for example, with shrinkage 0 and fewer centered rows than columns, or when
 every training subject contributes a single row.
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ MAHALANOBIS_DOCS: dict[str, str] = {
     "shrinkage": (
         "Shrinkage of the pooled within-subject covariance S toward a scaled identity, (1 - s) S + "
         "s (trace(S) / columns) I: ledoit_wolf takes s from sklearn's Ledoit-Wolf estimate on the "
-        "centred training rows, and a number from 0 to 1 fixes s. A singular result stops the "
+        "centered training rows, and a number from 0 to 1 fixes s. A singular result stops the "
         "fold with an error."
     ),
 }
@@ -77,22 +77,22 @@ class MahalanobisScorer:
             )
         flat = np.asarray(x, dtype=float).reshape(len(x), -1)
         subjects = np.asarray(subject_ids)
-        centred = np.empty_like(flat)
+        centered = np.empty_like(flat)
         for subject in np.unique(subjects):
             rows = subjects == subject
-            centred[rows] = flat[rows] - flat[rows].mean(axis=0)
+            centered[rows] = flat[rows] - flat[rows].mean(axis=0)
         n_columns = flat.shape[1]
         if self.shrinkage == "ledoit_wolf":
-            coefficient = float(LedoitWolf(assume_centered=True).fit(centred).shrinkage_)
+            coefficient = float(LedoitWolf(assume_centered=True).fit(centered).shrinkage_)
         else:
             coefficient = float(self.shrinkage)
-        pooled = centred.T @ centred / len(centred)
+        pooled = centered.T @ centered / len(centered)
         covariance = (1.0 - coefficient) * pooled + coefficient * (np.trace(pooled) / n_columns) * np.eye(n_columns)
         if np.linalg.matrix_rank(covariance, hermitian=True) < n_columns:
             if coefficient >= 1.0 or not np.trace(pooled) > 0.0:
                 # The shrinkage target is trace(S)/p times I, so no shrinkage helps once the trace is 0.
                 advice = (
-                    "the centred training rows have zero variance, so no shrinkage can make it invertible; give "
+                    "the centered training rows have zero variance, so no shrinkage can make it invertible; give "
                     "training rows that vary within each subject"
                 )
             else:

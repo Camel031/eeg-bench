@@ -26,10 +26,10 @@ change that could alter their contents misses:
   the index's regression target with its name), and an entry that lacks a
   column is read as a miss and computed again.
 
-The design document asks for the cache key to be the fingerprint of all six
+Ideally the cache key would be the fingerprint of all six
 representation cells. Only the first three are cached here: baseline,
 smoother and assembly depend on the control seed's streaming order, they are
-cheap, and they are recomputed. See docs/design_deviations.md.
+cheap, and they are recomputed.
 """
 from __future__ import annotations
 

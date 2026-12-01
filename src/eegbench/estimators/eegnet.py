@@ -7,15 +7,15 @@ T samples passes through:
 
 1. a temporal convolution with F1 (8) kernels of round(kernel_sec * fs)
    samples (64 at the paper's 128 Hz), padded as Keras pads 'same', no bias,
-   then batch normalisation;
+   then batch normalization;
 2. a depthwise convolution over all C channels, D (2) spatial filters per
    temporal filter, no bias, each filter's weights held to a norm of at most
-   1.0, then batch normalisation, ELU, average pooling by 4 along time, and
+   1.0, then batch normalization, ELU, average pooling by 4 along time, and
    dropout;
 3. a separable convolution: a depthwise temporal convolution of
    round(sep_kernel_sec * fs) samples (16 at 128 Hz, which after the pooling
    by 4 spans 0.5 s as in the paper) followed by F2 (16) pointwise filters,
-   no bias, then batch normalisation, ELU, average pooling by 8, and dropout;
+   no bias, then batch normalization, ELU, average pooling by 8, and dropout;
 4. a dense layer to the classes of the training rows, each output unit's
    weights held to a norm of at most 0.25; softmax gives the probabilities.
 
@@ -24,9 +24,9 @@ any resampling the adapter does), so the network sees the same time spans at
 any rate; a kernel is round(seconds * fs) samples, halves rounded to even. The
 two poolings floor, so an epoch needs at least 32 samples. The max-norm
 constraints are applied after every Adam step, as Keras applies constraints.
-Batch normalisation uses Keras's defaults (momentum 0.99 in Keras's sense, 0.01
-in torch's; epsilon 0.001). Weights are initialised with torch's defaults, not
-Keras's Glorot initialisation, and the paper's training choices that the
+Batch normalization uses Keras's defaults (momentum 0.99 in Keras's sense, 0.01
+in torch's; epsilon 0.001). Weights are initialized with torch's defaults, not
+Keras's Glorot initialization, and the paper's training choices that the
 benchmark owns are not used: there is no early stopping on validation rows
 (training runs a fixed number of passes) and the class weight is the task's.
 With standardize true (the default) each channel is z-scored with the mean and
@@ -127,7 +127,7 @@ EEGNET_DOCS: dict[str, str] = {
     "standardize": (
         "When true, each channel is z-scored with the mean and standard deviation (ddof 0) over the fold's "
         "training rows and samples, and the same values are applied to its test rows; a channel with no "
-        "spread is only centred. When false the waveform is used as it is."
+        "spread is only centered. When false the waveform is used as it is."
     ),
 }
 
@@ -304,7 +304,7 @@ def _unchanged(x: np.ndarray) -> np.ndarray:
 
 
 def _standardiser(x: np.ndarray) -> Any:
-    """Per-channel z-scoring with the statistics of these (training) rows; a flat channel is only centred."""
+    """Per-channel z-scoring with the statistics of these (training) rows; a flat channel is only centered."""
     mean = x.mean(axis=(0, 2))[None, :, None]
     sd = x.std(axis=(0, 2))
     sd = np.where(sd > 0, sd, 1.0)[None, :, None]
@@ -312,4 +312,4 @@ def _standardiser(x: np.ndarray) -> Any:
     def standardise(rows: np.ndarray) -> np.ndarray:
         return (rows - mean) / sd
 
-    return standardise
+    return standardize

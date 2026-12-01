@@ -50,7 +50,7 @@ through a step that carries state across trials (state_scope recording); on a
 stateless chain every control seed repeats the same numbers, and the plan
 warns.
 
-Either way the realised order of every recording is written into the record.
+Either way the realized order of every recording is written into the record.
 """
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ CLIP_ORDER_PERMUTATION_DOCS: dict[str, str] = {
     "rng_scope": (
         "How the random generator behind the permutation is seeded from the control seed: one "
         "generator per recording, one generator shared across all recordings, or one generator per "
-        "subject that walks all recordings. The realised orders are recorded either way."
+        "subject that walks all recordings. The realized orders are recorded either way."
     ),
     "generator": (
         "Which numpy generator draws the permutations, for every rng_scope: the legacy Mersenne "
@@ -236,7 +236,7 @@ class ClipOrderPermutation:
             warnings.append(
                 "clip_order_permutation draws with the legacy global walk, but this selection is not the "
                 "complete dataset (subjects, sessions or trials), so each recording's order differs from what "
-                "the full walk gives; the realised orders are recorded"
+                "the full walk gives; the realized orders are recorded"
             )
         if self.enabled and self._draws and self.rng_scope == "subject_seed" and _groups_by_subject(protocol):
             warnings.append(

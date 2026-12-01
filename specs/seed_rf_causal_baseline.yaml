@@ -1,10 +1,9 @@
-# The first milestone: reproduce the 0.787 row of the source pipeline's
-# headline table (reset + skip 60 s, causal Kalman, 45 cross-session folds,
-# three classes).
+# SEED random-forest causal baseline: reset + skip 60 s, causal Kalman
+# smoothing, 45 cross-session folds, three classes.
 #
-# This spec is written against the script that produces that number, not
-# against the design document's section 16 summary of it. The three places
-# they disagree (five of them) are listed in docs/design_deviations.md; each can move the
+# This spec is written against the script that produced the baseline's number,
+# not against the short summary of it (specs/presets/seed_rf_summary_defaults.yaml).
+# They disagree in five places, listed at the top of that preset; each can move the
 # number, so following the summary would have produced an unexplained gap.
 #
 # The data is not on this machine. Point execution.data_roots.seed at the

@@ -4,7 +4,7 @@ A fold step that declares fit_needs must receive exactly the inputs it names
 (labels, groups, columns, seed, test_subjects), each aligned with the training
 rows it is fitted on, and nothing it did not name; a fold step that declares
 nothing must still be called with its rows alone. The LEACE step must compute
-the eraser of the user's attr_erasers.fit_eraser (n - 1 covariances, relative
+the eraser of the reference attr_erasers.fit_eraser (n - 1 covariances, relative
 singular value tolerance, no shrinkage, no trace constraint by default),
 checked here against a transcription of that function; it must leave no
 class-mean gap on the rows it was fitted on for every concept; and it must
@@ -36,7 +36,7 @@ from eegbench.runner import plan, run
 from eegbench.spec import resolve_spec
 
 
-# A transcription of the earlier probe code/scripts/attr_erasers.py:110-208 (fit_eraser, onehot, shrink_cov), kept
+# A transcription of the earlier probe code's scripts/attr_erasers.py:110-208 (fit_eraser, onehot, shrink_cov), kept
 # line for line so the step can be compared with it bit for bit.
 
 

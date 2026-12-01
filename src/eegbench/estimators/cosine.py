@@ -1,7 +1,7 @@
 """Cosine similarity: the simplest member of the scorer family.
 
-A template is the mean of the enrolment vectors; a score is the cosine between
-a probe and a template. With center: training_mean, vectors are centred on the
+A template is the mean of the enrollment vectors; a score is the cosine between
+a probe and a template. With center: training_mean, vectors are centered on the
 mean of the training subjects first, which is a learned step and therefore
 needs training subjects disjoint from the gallery.
 """
@@ -18,7 +18,7 @@ from eegbench.registry import register
 
 COSINE_DOCS: dict[str, str] = {
     "center": (
-        "Whether vectors are centred before templates are built and cosine scores computed. "
+        "Whether vectors are centered before templates are built and cosine scores computed. "
         "training_mean subtracts the mean of the fold's training rows, so the protocol must "
         "give training subjects disjoint from the gallery."
     ),
@@ -27,11 +27,11 @@ COSINE_DOCS: dict[str, str] = {
 COSINE_CHOICE_DOCS: dict[str, dict[Any, str]] = {
     "center": {
         "none": (
-            "Enrolment and probe vectors are compared as they are, and the training rows are not "
+            "Enrollment and probe vectors are compared as they are, and the training rows are not "
             "used."
         ),
         "training_mean": (
-            "Subtracts the mean vector of the fold's training rows from enrolment and probe "
+            "Subtracts the mean vector of the fold's training rows from enrollment and probe "
             "vectors; a fold with no training rows is an error."
         ),
     },

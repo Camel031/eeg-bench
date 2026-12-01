@@ -1,7 +1,7 @@
 """The statistics layer: intervals and nulls from stored predictions, never refits.
 
 Everything here works on the per-unit rows the fold records hold. That is the
-cost structure the design depends on: ten thousand subject resamples cost a
+cost structure this module depends on: ten thousand subject resamples cost a
 few array operations each, because a resample reweights subjects rather than
 refitting anything.
 
@@ -17,7 +17,7 @@ Four pieces, each declared in the spec before the run:
   predictions, and report a P-value whose floor, 1/(n+1), is stated alongside.
   A label group is what the label is constant within: a trial for a
   trial-level label. Epoch-level labels are refused for the cell unit, because
-  neighbouring epochs are not exchangeable.
+  neighboring epochs are not exchangeable.
 - materiality: the smallest effect over a declared reference that counts.
 - decision_rule: which pre-declared branch holds. The branches are fixed in
   advance so that reading the result cannot choose them.

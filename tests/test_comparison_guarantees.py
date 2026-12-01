@@ -1,11 +1,11 @@
 """Comparison guarantees: what the spec layer hashes, what records protect, and what comparisons refuse.
 
-This file pins the behaviours that keep two numbers from being put side by side
+This file pins the behaviors that keep two numbers from being put side by side
 when they answer different questions, and keeps a saved record from being
 trusted after it was edited:
 
 - the label space order is part of the question, and its two spellings agree;
-- keys that collapse into one after normalisation, and out-of-range plain
+- keys that collapse into one after normalization, and out-of-range plain
   section values, are refused before anything runs;
 - the pre-declared statistical rules are common ground, their counts and seeds
   are reproducibility;
@@ -37,7 +37,7 @@ from eegbench.spec.fingerprint import Fingerprint, build_fingerprint
 from eegbench.spec.yaml_io import load_yaml
 
 GAP_FIELD = "task.balanced_accuracy_classes"
-"""A field added after the first records were written; its default equals the old behaviour."""
+"""A field added after the first records were written; its default equals the old behavior."""
 
 
 def _small_spec(**sections: Any) -> dict[str, Any]:

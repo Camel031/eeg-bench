@@ -1,6 +1,6 @@
-"""Guarantees the final adversarial verification found broken or unguarded.
+"""Guarantees that were once broken or unguarded.
 
-Each test pins one confirmed finding: a sweep that skipped on a record named
+Each test pins one of them: a sweep that skipped on a record named
 for the combination but holding another run, YAML integers read in another
 base, band mappings and lags that accepted what they should refuse, extends
 merging two spellings of one component differently, values a fingerprint
@@ -463,7 +463,7 @@ def test_progress_is_printed_once_and_not_repeated_as_a_log_line(tmp_path: Path,
     assert "INFO fold" not in captured.err
 
 
-# Batch 12: the rest of the mutation check
+# The rest of the mutation check
 
 
 def test_a_record_whose_spec_gives_a_boolean_tier_is_refused(saved_pair: tuple[Path, Path], tmp_path: Path) -> None:

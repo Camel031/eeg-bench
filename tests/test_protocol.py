@@ -120,7 +120,7 @@ def test_capability_check_passes_on_a_multi_session_dataset() -> None:
 
 
 def test_subject_level_label_with_a_within_subject_split_is_blocked() -> None:
-    """If the label is a property of the person, keeping the person is recognising them."""
+    """If the label is a property of the person, keeping the person is recognizing them."""
     index = _index(label_level=LabelLevel.SUBJECT)
     folds = WithinSubjectCrossSession().split(index)
     report = shortcut_report(index, folds)

@@ -1,4 +1,4 @@
-"""Section one of the gap audit: things that made a number wrong without saying so.
+"""Things that made a number wrong without saying so.
 
 Each test pins one of them: a label space that was accepted and ignored, a
 missing recording that silently renumbered sessions, a clip order that

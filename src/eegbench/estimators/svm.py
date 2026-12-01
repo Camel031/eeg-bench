@@ -39,7 +39,7 @@ SVM_GAMMA_WORDS = ("scale", "auto")
 SVM_DOCS: dict[str, str] = {
     "kernel": "Kernel the support vector classifier uses to compare two rows.",
     "C": (
-        "Penalty on margin violations; smaller values allow more violations and regularise more. "
+        "Penalty on margin violations; smaller values allow more violations and regularize more. "
         "The task's class weight multiplies it per class. Must be greater than 0."
     ),
     "gamma": (

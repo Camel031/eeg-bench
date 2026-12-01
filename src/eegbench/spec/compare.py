@@ -10,9 +10,9 @@ more than that:
 
 - A field recorded by one side only. That happens when a component gained a
   parameter after the other record was written. It is filled only from the
-  value the component declares as its behaviour before the parameter existed
+  value the component declares as its behavior before the parameter existed
   (`legacy` at registration); today's default is never used for this, because
-  a new default need not be the old behaviour. Without a legacy declaration
+  a new default need not be the old behavior. Without a legacy declaration
   the field counts as a difference in its tier.
 - A pre-declared statistical rule (materiality, decision rule, permutation
   null) that one run declares and the other does not. The numbers are still
@@ -95,7 +95,7 @@ def compare(
                 legacy = legacy_for_path(path, present_side.fields, registry)
             if legacy is not MISSING and values_equal(legacy, present):
                 notes.append(
-                    f"{path} is recorded on one side only; its component declares {legacy!r} as the behaviour "
+                    f"{path} is recorded on one side only; its component declares {legacy!r} as the behavior "
                     "before the parameter existed, which matches the other side"
                 )
                 continue

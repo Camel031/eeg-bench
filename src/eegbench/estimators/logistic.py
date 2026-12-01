@@ -1,4 +1,4 @@
-"""L2-regularised logistic regression.
+"""L2-regularized logistic regression.
 
 sklearn's LogisticRegression with the lbfgs solver and the L2 penalty, which
 is sklearn's default penalty in every supported version; C, max_iter and tol
@@ -34,8 +34,8 @@ from eegbench.registry import register
 
 LOGISTIC_DOCS: dict[str, str] = {
     "C": (
-        "Inverse strength of the L2 penalty on the coefficients; smaller values regularise more. "
-        "The intercept is not penalised. Must be greater than 0."
+        "Inverse strength of the L2 penalty on the coefficients; smaller values regularize more. "
+        "The intercept is not penalized. Must be greater than 0."
     ),
     "max_iter": (
         "Maximum number of lbfgs iterations. A fit that reaches it without converging still "

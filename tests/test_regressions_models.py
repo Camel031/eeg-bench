@@ -1,12 +1,12 @@
-"""Review fixes in the estimators, the gallery tasks, the controls and the cross-subject protocols.
+"""Regression tests for the estimators, the gallery tasks, the controls and the cross-subject protocols.
 
-Each test pins one guarantee a code review found broken: a warning the
+Each test pins one guarantee that was once broken: a warning the
 logistic fit re-issues still meets the warning filters the caller scoped by
 module; the recording-id leak diagnostic under grouping trial refuses a
 recording whose rows all fall in one held-out block of trial ids, before
 loading when the dataset declares that recording's trials and again on the
 real index; an identification k that every probe unit would satisfy, and a
-subject with too few enrolment or probe epochs, stop the fold before the
+subject with too few enrollment or probe epochs, stop the fold before the
 scorer is fitted; a sampled verification record lists its whole gallery as
 its test subjects; the gallery tasks' plan check counts the trials each
 gallery recording declares; the random projection arm hands the replaced step
@@ -232,7 +232,7 @@ GALLERY_TASKS: dict[str, Callable[..., Any]] = {
 def test_too_few_enrolment_epochs_for_template_k_stop_the_fold_before_the_scorer_is_fitted(task_id: str) -> None:
     scorer = _CountingScorer()
     context = _gallery_context(_gallery_index(_both_sessions(range(1, 4), 6, s1_1=3)), scorer)
-    with pytest.raises(CapabilityError, match="subject 1 has 3 enrolment epochs, template_k is 5"):
+    with pytest.raises(CapabilityError, match="subject 1 has 3 enrollment epochs, template_k is 5"):
         GALLERY_TASKS[task_id](template_k=5).run_fold(context)
     assert scorer.fits == 0
 

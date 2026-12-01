@@ -33,7 +33,7 @@ A cancel is a file in the job directory and nothing else. The service does not
 signal the run: all it holds is a process id someone wrote in a file, and a
 process id is not evidence. The machine gives the same id to something else
 soon enough, and on Windows a console event addressed to a process id reaches
-a whole console group, so a service that signalled on that evidence would
+a whole console group, so a service that signaled on that evidence would
 sooner or later interrupt a stranger. `jobrun` owns its child legitimately,
 reads the cancel file within a fraction of a second and asks it to stop the
 way Ctrl+C does.

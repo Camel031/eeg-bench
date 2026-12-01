@@ -318,8 +318,8 @@ def test_de_stft_reproduces_the_reference_recipe_on_a_known_window() -> None:
 def test_smoothing_then_baselining_is_not_the_same_as_the_reverse() -> None:
     """A time-varying filter and a running mean do not commute.
 
-    This is why the order of the representation steps is a spec field. The
-    design document draws baseline before smoother; the pipeline being
+    This is why the order of the representation steps is a spec field. Some
+    write-ups put baseline before smoother; the pipeline being
     reproduced smooths first.
     """
     index = _index(n_trials=2, per_trial=30)

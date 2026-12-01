@@ -1,6 +1,6 @@
-"""Review fixes in the runner, the resolver, the statistics and the environment record.
+"""Regression tests for the runner, the resolver, the statistics and the environment record.
 
-Each test pins one guarantee a code review found broken: a control arm's
+Each test pins one guarantee that was once broken: a control arm's
 training labels (their shape, codes and label level) are checked before any
 fold of the main run is fitted, with or without a fold-fitted step; the refusal of a pinned data manifest gives
 the line that pins the data found; an adapter's incomplete_subjects may be a

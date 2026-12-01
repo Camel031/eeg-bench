@@ -3,37 +3,37 @@
 Song et al. 2018, "EEG emotion recognition using dynamical graph convolutional
 neural networks": the channels are the nodes of a graph whose adjacency is
 learned with the rest of the network, and a Chebyshev graph convolution mixes
-each channel's band features with its neighbours'. The training settings are
+each channel's band features with its neighbors'. The training settings are
 the ones the source pipeline's DGCNN comparison used with LibEER's model
-(the source pipeline/emotion/dashboard/dgcnn_compare.py): Adam with learning rate 0.0015,
+(its dgcnn_compare.py): Adam with learning rate 0.0015,
 80 passes, batches of 64, cross-entropy plus an L2 penalty with weight 0.01 on
 the adjacency. LibEER itself is not on this machine, so the network below is
 written from the paper and these choices are made where the paper and LibEER's
 configuration leave room:
 
-- Adjacency: a learnable C x C matrix W, initialised with Xavier-uniform
+- Adjacency: a learnable C x C matrix W, initialized with Xavier-uniform
   values. The graph uses A = ReLU((W + W^T) / 2), so the adjacency is
   non-negative, as the paper keeps it with a ReLU, and symmetric, which the
   spectral (Chebyshev) derivation assumes.
-- Laplacian: the normalised Laplacian L = I - D^(-1/2) A D^(-1/2), with each
+- Laplacian: the normalized Laplacian L = I - D^(-1/2) A D^(-1/2), with each
   degree increased by 1e-10 so a channel that loses every edge divides by no
   zero, scaled as L~ = 2 L / lambda_max - I with lambda_max taken as 2 (its
   upper bound), so L~ = -D^(-1/2) A D^(-1/2).
 - Graph convolution: k Chebyshev terms T_0(L~) x = x, T_1(L~) x = L~ x,
   T_j = 2 L~ T_(j-1) - T_(j-2), each multiplied by its own learnable
   (band x hidden) matrix, summed, plus one bias per hidden unit. The default
-  k 2 reaches direct neighbours.
+  k 2 reaches direct neighbors.
 - One graph-convolution layer of `hidden` (32) units per channel, then ReLU,
   dropout (0.5; the rate LibEER's configuration uses is not recorded here),
   and one dense layer from channels x hidden to the classes of the training
-  rows. There is no batch normalisation and no second dense layer. Every
-  weight other than W keeps torch's default initialisation.
+  rows. There is no batch normalization and no second dense layer. Every
+  weight other than W keeps torch's default initialization.
 - The L2 penalty is adjacency_l2 times the sum of squares of W, added to the
   cross-entropy of every batch.
 
 The features arrive as the representation steps leave them, before assembly:
 one row per epoch, (channel, band), with any contrasts already on the band
-axis. The network learns no normalisation of its own, so any scaling is the
+axis. The network learns no normalization of its own, so any scaling is the
 representation's (a baseline step). How the estimator is seeded, which devices
 it runs on and how it trains are described in torch_common.
 """
@@ -76,7 +76,7 @@ DGCNN_DEFAULTS: dict[str, Any] = {
 DGCNN_DOCS: dict[str, str] = {
     "k": (
         "Number of Chebyshev terms T_0 to T_(k-1) of the scaled graph Laplacian in the graph convolution; 1 "
-        "mixes no neighbours and 2 reaches direct neighbours. Must be at least 1."
+        "mixes no neighbors and 2 reaches direct neighbors. Must be at least 1."
     ),
     "hidden": "Output features per channel of the graph convolution. Must be at least 1.",
     "dropout": "Dropout rate after the graph convolution while training, from 0 up to but not including 1.",

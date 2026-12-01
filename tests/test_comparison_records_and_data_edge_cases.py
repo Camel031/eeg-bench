@@ -1,6 +1,6 @@
-"""Edge cases the fourth audit round found in comparison, records and data handling.
+"""Edge cases in comparison, records and data handling.
 
-Each test pins one confirmed finding: a comparability group that held two
+Each test pins one bug that was found and fixed: a comparability group that held two
 records which are not comparable with each other, a measured field moved to
 the reproducibility tier, a record whose tiers or manifest were edited, two
 spellings of one setting hashed apart, sweep files and extreme inputs that
@@ -392,7 +392,7 @@ def test_a_gallery_subject_without_the_probe_session_is_refused_before_loading(t
         plan(resolved)
 
 
-# Batch 10: record tiers, group order, fold-step widths, generator seeds
+# record tiers, group order, fold-step widths, generator seeds
 
 
 def test_groups_do_not_depend_on_the_order_the_runs_are_given_in() -> None:

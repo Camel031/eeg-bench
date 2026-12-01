@@ -49,7 +49,7 @@ out once here rather than assembled differently in every script:
    and the steps after it are applied to the recordings the fold touches,
    assembled and checked, before the fold's model seeds and control arm draws
    run on that design; the records are put back in the order above.
-5. summarise, compute the declared statistics, and return a record that holds
+5. summarize, compute the declared statistics, and return a record that holds
    everything needed to compare this run with another, the controls block
    included.
 """
@@ -904,7 +904,7 @@ def execute(p: Plan, *, on_progress: ProgressFn | None = None, on_event: EventFn
 
 
 def _features(p: Plan, progress: ProgressFn, warnings: list[str]) -> tuple[FeatureSet, dict[str, Any]]:
-    """Read and featurise one recording at a time, or reuse a cached result."""
+    """Read and featurize one recording at a time, or reuse a cached result."""
     cache = FeatureCache(p.spec.section("execution")["cache_dir"])
     key = None
     if cache.enabled:
@@ -940,7 +940,7 @@ def _features(p: Plan, progress: ProgressFn, warnings: list[str]) -> tuple[Featu
                 "the data changed after the run was planned, or the adapter's manifest and its recordings disagree"
             )
         label = f"s{subject:02d}_e{session}"
-        progress(f"featurising subject {subject} session {session}")
+        progress(f"featurizing subject {subject} session {session}")
         selected = p.montage.select(epochs)
         if channels is None:
             channels = selected.ch_names
@@ -1838,9 +1838,9 @@ def _arm_training_labels(
         )
     training_rows = getattr(task, "training_rows", None)
     if getattr(task, "family", None) == "predictor" and callable(training_rows):
-        relabelled = index.label.copy()
-        relabelled[fold.train] = labels
-        if len(np.unique(relabelled[np.asarray(training_rows(index, fold.train), dtype=np.int64)])) < 2:
+        relabeled = index.label.copy()
+        relabeled[fold.train] = labels
+        if len(np.unique(relabeled[np.asarray(training_rows(index, fold.train), dtype=np.int64)])) < 2:
             return None
     return labels.astype(np.int64)
 
@@ -1873,9 +1873,9 @@ def _check_arm_label_level(
     if runs is None or labels is None:
         return
     order, same = runs
-    relabelled = index.label.copy()
-    relabelled[fold.train] = labels
-    ordered = relabelled[order]
+    relabeled = index.label.copy()
+    relabeled[fold.train] = labels
+    ordered = relabeled[order]
     varying = np.flatnonzero(same & (ordered[1:] != ordered[:-1]))
     if len(varying):
         row = int(order[varying[0] + 1])
@@ -1889,11 +1889,11 @@ def _check_arm_label_level(
 
 
 def _arm_index(cid: str, index: EpochIndex, fold: Fold, labels: np.ndarray) -> EpochIndex:
-    """The index a labels arm's fold runs on: its training rows relabelled, every other row true."""
-    relabelled = index.label.copy()
-    relabelled[fold.train] = labels
+    """The index a labels arm's fold runs on: its training rows relabeled, every other row true."""
+    relabeled = index.label.copy()
+    relabeled[fold.train] = labels
     try:
-        return replace(index, label=relabelled)
+        return replace(index, label=relabeled)
     except ValueError as error:
         raise CapabilityError(
             f"control '{cid}' gave fold {fold.fold_id} training labels that the dataset's label level rules out: "

@@ -186,7 +186,7 @@ def test_refit_null_counts_the_draws_at_least_as_good_as_their_main_run() -> Non
 def _labelled_index(
     labels: dict[tuple[int, int], list[int]], epochs: int = 3, names: tuple[str, ...] = ("a", "b", "c")
 ) -> EpochIndex:
-    """Recordings keyed by (subject, session), each trial t (from 1) labelled labels[key][t - 1]."""
+    """Recordings keyed by (subject, session), each trial t (from 1) labeled labels[key][t - 1]."""
     columns: dict[str, list[Any]] = {"subject": [], "session": [], "trial": [], "label": [], "onset": []}
     for (subject, session), trial_labels in labels.items():
         for trial, label in enumerate(trial_labels, start=1):

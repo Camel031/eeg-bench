@@ -1,7 +1,7 @@
 """The estimator families: predictors, scorers, and regressors.
 
-A predictor fits on labelled rows and predicts labels. A scorer builds a
-comparison from (optionally) training subjects, turns a set of enrolment inputs
+A predictor fits on labeled rows and predicts labels. A scorer builds a
+comparison from (optionally) training subjects, turns a set of enrollment inputs
 into a template, and scores probes against templates. Forcing one interface
 onto both produces something neither side wants to use; what they share is the
 fold record the task writes.
@@ -34,7 +34,7 @@ remember it:
   training subjects, so a gallery protocol without any is refused before
   loading.
 - class_weight_support (predictors, optional): which of the task's class
-  weights the fit can honour, one of CLASS_WEIGHT_SUPPORT. The classification
+  weights the fit can honor, one of CLASS_WEIGHT_SUPPORT. The classification
   task refuses any other before loading; an estimator that does not declare it
   is treated as "any", and its fit decides what to do with the weight.
 - problems(capabilities, width, n_classes) (optional): parameter checks that

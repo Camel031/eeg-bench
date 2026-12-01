@@ -135,14 +135,14 @@ class EdfHeader:
         return self.file_size - self.file_bytes
 
     def signal(self, label: str) -> tuple[int, EdfSignal]:
-        """Position among all signals and header of the one sample signal labelled label."""
+        """Position among all signals and header of the one sample signal labeled label."""
         if label == ANNOTATION_LABEL:
             raise MissingDataError(f"{self.path}: '{ANNOTATION_LABEL}' holds EDF+ annotation text, not samples")
         found = [(i, signal) for i, signal in enumerate(self.signals) if signal.label == label]
         if not found:
-            raise MissingDataError(f"{self.path}: no signal labelled {label!r}; the signals are {list(self.labels)}")
+            raise MissingDataError(f"{self.path}: no signal labeled {label!r}; the signals are {list(self.labels)}")
         if len(found) > 1:
-            raise MissingDataError(f"{self.path}: {len(found)} signals are labelled {label!r}")
+            raise MissingDataError(f"{self.path}: {len(found)} signals are labeled {label!r}")
         return found[0]
 
     def fs(self, label: str) -> float:

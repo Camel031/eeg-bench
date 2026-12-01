@@ -47,7 +47,7 @@ BAND_SETS: dict[str, tuple[tuple[str, int, int], ...]] = {
         ("beta", 14, 31),
         ("gamma", 31, 51),
     ),
-    # The twelve 1 Hz bands of the the earlier probe code Dortmund probes (scripts/probe_dortmund.py),
+    # The twelve 1 Hz bands of the earlier Dortmund probes (scripts/probe_dortmund.py),
     # which ran them as a Butterworth filter bank rather than as STFT bins.
     "low12": tuple((f"b{low:02d}_{low + 1:02d}", low, low + 1) for low in range(1, 13)),
 }

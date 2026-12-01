@@ -1,18 +1,18 @@
 """Features indexed by electrode pairs: the channel covariance and its log-Euclidean tangent vector.
 
-Both follow the the earlier probe code probes (scripts/probe_dortmund.py:84-96 and
+Both follow the earlier probes (scripts/probe_dortmund.py:84-96 and
 164-170). Each epoch is split into filter streams: the unfiltered epoch
 (broadband) first, then each band of a band set through a Butterworth
 band-pass filter (scipy butter, output sos) run forwards and backwards with
 sosfiltfilt. Per epoch and stream, C = Xc Xc^T / T + ridge*I, with Xc the
-epoch centred per channel over its T samples (ddof 0, probe_tangent_map.py:48-50)
+epoch centered per channel over its T samples (ddof 0, probe_tangent_map.py:48-50)
 and ridge an absolute value (1e-5 in the probes). covariance returns C's
 diagonal and then its strict upper triangle row by row, raw. The tangent
 returns the same entries of log(C) = V diag(log(max(w, eig_floor))) V^T
 (eigh, stage_identity_cov_tstr.py:55-57), the off-diagonal ones times sqrt(2)
 (probe_repr_rawcosine.py:118-124), so the Euclidean distance between two
 vectors is the Frobenius distance between the matrix logarithms. The
-reference point is the identity; re-centring in the log domain is left to a
+reference point is the identity; re-centering in the log domain is left to a
 baseline such as whole_session_mean.
 
 The FeatureSet keeps its (epoch, channel, band) shape: the channel axis holds
@@ -243,8 +243,8 @@ class _PairFeatures:
         """(epochs, pairs) of one filter stream: its ridged covariance per epoch, turned into the pair vector."""
         # The probes' own expression: a BLAS product rounds differently, and near the ridge the
         # logarithm turns that into a relative difference of about 1e-11.
-        centred = stream - stream.mean(axis=-1, keepdims=True)
-        covariances = np.einsum("nct,ndt->ncd", centred, centred) / stream.shape[-1] + ridge
+        centered = stream - stream.mean(axis=-1, keepdims=True)
+        covariances = np.einsum("nct,ndt->ncd", centered, centered) / stream.shape[-1] + ridge
         return self._vectors(covariances)
 
     def extract(self, epochs: EpochSet) -> FeatureSet:

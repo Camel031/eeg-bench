@@ -571,12 +571,12 @@ def test_no_target_by_default_and_reaction_time_puts_each_trials_rt_on_its_epoch
     assert (capabilities.target_name, capabilities.target_level) == ("reaction_time", LabelLevel.TRIAL)
     epochs = next(timed.iter_recordings(root))
     reference = next(plain.iter_recordings(root))
-    assert np.array_equal(epochs.index.trial_id, reference.index.trial_id), "the trials are the labelled ones"
+    assert np.array_equal(epochs.index.trial_id, reference.index.trial_id), "the trials are the labeled ones"
     assert np.array_equal(epochs.index.label, reference.index.label) and np.array_equal(epochs.x, reference.x)
     rt = np.array([round(value * FS) / FS for value in MIXED])
     assert epochs.index.target_name == "reaction_time"
     assert np.allclose(epochs.index.target, rt[epochs.index.trial_id - 1], rtol=0, atol=1e-12)
-    assert (epochs.index.target >= 0.3).all(), "a labelled trial has a valid RT"
+    assert (epochs.index.target >= 0.3).all(), "a labeled trial has a valid RT"
 
 
 def test_the_target_parameter_defaults_to_none_with_that_legacy_and_refuses_other_values(tmp_path: Path) -> None:

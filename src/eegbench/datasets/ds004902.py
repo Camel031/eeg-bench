@@ -184,7 +184,7 @@ DS004902_CHOICE_DOCS: dict[str, dict[Any, str]] = {"channel_names": CHANNEL_NAME
     choice_docs=DS004902_CHOICE_DOCS,
 )
 class Ds004902Adapter:
-    """ds004902 resting EEG, one trial per session, labelled normal sleep or sleep deprived."""
+    """ds004902 resting EEG, one trial per session, labeled normal sleep or sleep deprived."""
 
     id = "ds004902"
     label_names = STATE_NAMES

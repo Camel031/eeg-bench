@@ -1,6 +1,6 @@
 """The spec layer, hardened against the ways the first version could lie.
 
-Every test here corresponds to a finding from the gap audit: a comparison
+Every test here pins one gap that was closed: a comparison
 verdict that contradicted the hash, a default that lived only in a function
 body, a typo that was silently accepted, a tier move that silently did
 nothing, or a field that should have been visible to the comparison engine and

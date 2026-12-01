@@ -1,10 +1,10 @@
 """Reading specs from YAML without letting the parser change what was written.
 
-Three PyYAML behaviours make a spec file say something other than what runs.
+Three PyYAML behaviors make a spec file say something other than what runs.
 A repeated key is silently resolved to its last value. YAML 1.1 reads `5e-2`
 as the string "5e-2". And keys of different YAML types (`1` and `"1"`, `true`
 and `"True"`) are distinct to the parser but become one key once the spec is
-normalised to strings. This loader refuses the first and the third, and fixes
+normalized to strings. This loader refuses the first and the third, and fixes
 the second.
 """
 from __future__ import annotations

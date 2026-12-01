@@ -2,11 +2,11 @@
 
 Resolution does six things, all before any data is touched:
 
-1. Merges `extends` chains and normalises the shorthand the design document
-   writes (montage inside dataset, `params:` blocks, an assembly without id,
+1. Merges `extends` chains and normalizes the shorthand older specs
+   use (montage inside dataset, `params:` blocks, an assembly without id,
    a seed written inside a control).
 2. Resolves every component section through the registry, which fills
-   defaults, checks types, canonicalises named tables, and constructs the
+   defaults, checks types, canonicalizes named tables, and constructs the
    component once so its own checks run now.
 3. Refuses undeclared keys and out-of-range values in every other section,
    and a task that draws pairs with pair seeds without seeds.pair. Under a
@@ -76,7 +76,7 @@ SECTION_FALLBACK_IDS = {
 }
 
 ASSEMBLY_ID_WHEN_OMITTED = "contrast_lag"
-"""The design document writes assembly parameters without naming a component."""
+"""The assembly used when a spec gives assembly parameters without naming a component."""
 
 REPRESENTATION_SECTIONS = ("montage", "features", "contrasts", "baseline", "smoother", "assembly")
 
@@ -232,22 +232,22 @@ def resolve_spec(
         parent = _read_with_extends(_resolved(base / str(raw["extends"])), ())
         raw = deep_merge(_as_sections(parent), _as_sections({k: v for k, v in raw.items() if k != "extends"}))
 
-    normalised = _normalise(raw)
-    _check_section_names(normalised)
+    normalized = _normalise(raw)
+    _check_section_names(normalized)
     # Read before resolve_plain fills seeds.model with its default, which would hide that the spec left it out.
-    written_seed_lists = _written_seed_lists(normalised.get("seeds"))
+    written_seed_lists = _written_seed_lists(normalized.get("seeds"))
 
     sections: dict[str, Any] = {}
     for section in PLAIN_SECTIONS:
         if section != "controls":
-            sections[section] = resolve_plain(section, normalised.get(section))
+            sections[section] = resolve_plain(section, normalized.get(section))
     for section, kind in COMPONENT_SECTIONS.items():
-        sections[section] = _resolve_component(section, kind, normalised, registry)
+        sections[section] = _resolve_component(section, kind, normalized, registry)
     _fill_model_seeds(sections, registry, written_seed_lists)
     sections["controls"] = _resolve_controls(
-        normalised.get("controls"), registry, sections["seeds"], fill_control="control" not in written_seed_lists
+        normalized.get("controls"), registry, sections["seeds"], fill_control="control" not in written_seed_lists
     )
-    sections["preprocessing"] = _resolve_preprocessing(normalised.get("preprocessing"), registry)
+    sections["preprocessing"] = _resolve_preprocessing(normalized.get("preprocessing"), registry)
     _check_pair_seeds(sections, registry)
     _check_representation_order(sections)
     for dataset, root in (sections["execution"].get("data_roots") or {}).items():
@@ -396,7 +396,7 @@ def legacy_for_path(path: str, fields: Mapping[str, Any], registry: Registry | N
     """The value a component declares for a parameter in records written before the parameter existed.
 
     Only a component's explicit `legacy` declaration counts. Today's default is
-    not used, because a parameter added later may default to a behaviour the
+    not used, because a parameter added later may default to a behavior the
     older records did not have.
     """
     registry = registry or REGISTRY
@@ -734,7 +734,7 @@ def step_flags(registry: Registry, kind: str, payload: Mapping[str, Any]) -> dic
 
 
 def _with_nested(label: str, flags: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
-    """A step's flags and, labelled by parameter, the flags of every component nested in it."""
+    """A step's flags and, labeled by parameter, the flags of every component nested in it."""
     out = [(label, flags)]
     for name, item in flags.get("nested", {}).items():
         out += _with_nested(f"{label} parameter {name}", item)

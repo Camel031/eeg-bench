@@ -38,7 +38,7 @@ median training target, aggregated as the metric is; for pearson it is 0.
 The label permutation null permutes whole target groups within subject-session
 cells (unit cell) for a target declared at the trial level; subject_flip has
 no meaning for a continuous target, and an epoch-level target waits for the
-block permutation that docs/backlog.md leaves open.
+block permutation, which is not implemented yet.
 """
 from __future__ import annotations
 
@@ -348,8 +348,8 @@ class RegressionTask:
         if unit == "cell" and level is LabelLevel.EPOCH:
             problems.append(
                 f"{subject} unit 'cell' would permute epoch targets one epoch at a time, but "
-                "neighbouring epochs are correlated in time and not exchangeable, which makes the null too narrow; "
-                "a block permutation is not implemented (docs/backlog.md), so "
+                "neighboring epochs are correlated in time and not exchangeable, which makes the null too narrow; "
+                "a block permutation is not implemented yet, so "
                 f"{remedy or 'declare no null for an epoch-level target'}"
             )
         return problems

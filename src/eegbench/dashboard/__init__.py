@@ -1,7 +1,7 @@
 """A single-file dashboard over saved result records.
 
 Records are read with ResultRecord.load, grouped and compared by the comparison
-engine itself, and summarised into one JSON payload that is injected into an
+engine itself, and summarized into one JSON payload that is injected into an
 HTML template. The page needs no server and loads nothing from the network, so
 it can be opened from a lab share. Nothing is refitted: per-fold values come
 from the stored predictions through the task that scored them.

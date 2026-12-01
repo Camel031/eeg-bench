@@ -4,7 +4,7 @@ What this file pins down:
 
 - a permutation group is what the label is constant within: a trial for a
   trial-level label scored by template or trial mean; an epoch-level label
-  has no exchangeable group (neighbouring epochs are correlated), so a cell
+  has no exchangeable group (neighboring epochs are correlated), so a cell
   null on it is refused at plan; a unit table whose group carries two labels
   is a defect and permutation_null raises a plain ValueError rather than a
   refusal;

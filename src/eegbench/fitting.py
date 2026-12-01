@@ -11,7 +11,7 @@ fold touches (those holding a training or a test row):
 - training_recordings: every row of each recording that holds a training row
   and no test row, trials the protocol excludes (a calibration trial)
   included. This is the default: it keeps the fit inside the fold's training
-  data, as the design asks of any step that is not fold safe.
+  data, as any step that is not fold safe must.
 - other_subjects: every row of each subject without a test row, taken from
   the loaded selection (not from the protocol's subjects). The source scripts
   fitted this way; it is not inside the fold's training data, so a run using
@@ -21,7 +21,7 @@ The pool's labels are set to 0, and its regression target removed, before
 the step sees them. A step's fit reads
 the pool through a RepresentationFit and returns an object with
 apply(features, layout), fitted_values() (a small JSON mapping written to the
-fold record) and fitted_arrays() (arrays summarised there by fitted_digest).
+fold record) and fitted_arrays() (arrays summarized there by fitted_digest).
 Folds with the same pool share one fit, so a fit must depend on the pool
 alone; a step that also reads the fold's sides (which recordings train)
 declares reads_sides, and folds share its fit only when their training

@@ -53,7 +53,7 @@ class _FittedSklearn:
 
 STANDARD_SCALER_DOCS: dict[str, str] = {
     "with_mean": (
-        "When true, each column is centred on its mean over the fold's training rows before "
+        "When true, each column is centered on its mean over the fold's training rows before "
         "scaling, and the same offset is applied to the test rows."
     ),
     "with_std": (
@@ -73,7 +73,7 @@ STANDARD_SCALER_DOCS: dict[str, str] = {
     docs=STANDARD_SCALER_DOCS,
 )
 class StandardScalerStep:
-    """Standardise each column with the fold's training mean and deviation."""
+    """Standardize each column with the fold's training mean and deviation."""
 
     id = "standard_scaler"
 
@@ -177,7 +177,7 @@ LEACE_DOCS: dict[str, str] = {
     ),
     "svd_tol": (
         "Singular values of the whitened cross-covariance at or below this tolerance are dropped "
-        "from the erased subspace. 0 is not safe: the direction that centring the one-hot concept "
+        "from the erased subspace. 0 is not safe: the direction that centering the one-hot concept "
         "makes numerically zero survives, and a random extra direction is erased."
     ),
     "svd_tol_relative": (
@@ -275,7 +275,7 @@ class LeaceStep:
     The eraser is r(x) = x - W+ P W (x - mu), where mu is the training mean,
     W the pseudo-inverse of the symmetric square root of the training
     covariance (n - 1), and P the projection onto the left singular vectors of
-    W times the cross-covariance with the centred one-hot concept. It
+    W times the cross-covariance with the centered one-hot concept. It
     reproduces fit_eraser of the earlier probe code's scripts/attr_erasers.py, whose
     choices follow the concept-erasure package: the eigenvalue mask pinv uses,
     a relative singular value tolerance, no shrinkage and no trace constraint.

@@ -1744,7 +1744,7 @@ function viewSweeps() {
 }
 
 /* ---------- Run detail view ---------- */
-const runState = { confusionRun: {}, normalised: false, fieldQuery: "" };
+const runState = { confusionRun: {}, normalized: false, fieldQuery: "" };
 
 function heroCard(r) {
   const s = summaryOf(r), st = statsOf(r), t = taskOf(r);
@@ -1866,7 +1866,7 @@ function perRunPanel(r) {
     });
     return svgNode;
   };
-  kids.push(chartFigure(metricName(metric) + " per run", "Vertical blue line = headline value" + (isNum(t.chance) && !off ? "; grey line = chance." : "."), chartBox(draw, 560), function () {
+  kids.push(chartFigure(metricName(metric) + " per run", "Vertical blue line = headline value" + (isNum(t.chance) && !off ? "; gray line = chance." : "."), chartBox(draw, 560), function () {
     const rows = keys.map(function (k) { return [k, fmt(pr[k])]; });
     const pcs = asObj(s.per_control_seed);
     for (const k of Object.keys(pcs)) rows.push(["control seed " + k + " (mean)", fmt(pcs[k])]);
@@ -1926,7 +1926,7 @@ function foldStripPanel(r) {
     return svgNode;
   };
   const legend = colored && runs.length > 1 ? el("div", { class: "legend" }, runs.map(function (run, i) { return legendKey(series(i), run, "dotkey"); })) : null;
-  kids.push(chartFigure(metricName(metric) + " per fold", "One dot per run" + (colored ? "" : " (" + runs.length + " runs share one color; see the table)") + (isNum(ch) && !off ? "; grey line = chance." : "."), chartBox(draw, 560), function () {
+  kids.push(chartFigure(metricName(metric) + " per fold", "One dot per run" + (colored ? "" : " (" + runs.length + " runs share one color; see the table)") + (isNum(ch) && !off ? "; gray line = chance." : "."), chartBox(draw, 560), function () {
     return simpleTable(["Fold", "Run", metric, "Scored units", "Train n", "Test n", "Fit seconds"], folds.slice().sort(function (a, b) { return natCmp(valText(a.fold_id), valText(b.fold_id)) || natCmp(valText(a.run), valText(b.run)); }).map(function (f) {
       return [valText(f.fold_id), textOr(f.run, "n/a"), fmt(f.value), textOr(f.n_units, "n/a"), textOr(asObj(f.train).n, "n/a"), textOr(asObj(f.test).n, "n/a"), fmtSec(f.fit_seconds)];
     }), [2, 3, 4, 5, 6]);
@@ -1950,7 +1950,7 @@ function confusionPanel(r) {
   const holder = el("div");
   const sel = el("select", { "aria-label": "Run" }, runs.map(function (k) { return el("option", { value: k, selected: k === run }, k); }));
   const bCounts = el("button", { class: "btn", type: "button" }, "Counts");
-  const bNorm = el("button", { class: "btn", type: "button" }, "Row-normalised");
+  const bNorm = el("button", { class: "btn", type: "button" }, "Row-normalized");
   function labelOf(i, n) {
     const code = codes.length === n ? codes[i] : i;
     const name = isNum(code) && names[code] !== undefined ? names[code] : names[i];

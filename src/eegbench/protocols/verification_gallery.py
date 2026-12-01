@@ -1,7 +1,7 @@
 """The split a verification task needs: a gallery, and optionally trainers.
 
 A verification fold has no training rows in the classification sense. Its test
-side is the gallery, the subjects whose enrolment and probe sessions the task
+side is the gallery, the subjects whose enrollment and probe sessions the task
 compares. Its training side is only used by learned comparisons, and those
 must be trained on subjects disjoint from the gallery, which the shortcut
 check enforces for the scorer family.

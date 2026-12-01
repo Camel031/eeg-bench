@@ -1,7 +1,7 @@
 """Baselines fitted inside each fold, on the pool of rows the fold allows (eegbench.fitting).
 
 Each is a transcription of a source script whose statistic came from other
-recordings than the one it normalised, so it could not be a plain
+recordings than the one it normalized, so it could not be a plain
 representation step, which is estimated before any fold exists:
 
 - seeded_running_mean: exp08 neutral_seeded_causal.py. A running mean along
@@ -229,7 +229,7 @@ class SeededRunningMean:
     c_t the calibration rows among the first t streamed and delta_bar the mean,
     over the pool recordings, of the calibration trial's mean minus the
     recording's mean; the output is x - B. The source wrote min(t, n_cal)/t,
-    the same when the calibration trial streams first; c_t/t generalises it.
+    the same when the calibration trial streams first; c_t/t generalizes it.
     Its condition E is warmup_hold_sec 20 with fit_scope other_subjects, and
     its leak control F is correction none with a shuffled calibration-first
     stream (control seed 7). correction none is the running mean with a hold,
@@ -466,7 +466,7 @@ PREDICTED_SESSION_BASELINE_DOCS: dict[str, str] = {
         "where the resolved spec writes it null."
     ),
     "ridge_alpha": (
-        "Regularisation strength of the ridge predictor (sklearn Ridge alpha). Must not be negative. Unused by the "
+        "Regularization strength of the ridge predictor (sklearn Ridge alpha). Must not be negative. Unused by the "
         "other predictors, where the resolved spec writes it null."
     ),
     "mlp_hidden": (
@@ -494,7 +494,7 @@ PREDICTED_SESSION_BASELINE_CHOICE_DOCS: dict[str, dict[Any, str]] = {
         "global": "The pool's average session mean for every recording; reads nothing of the recording, so causal.",
         "const": "The recording's calibration mean plus the pool's mean of session mean minus calibration mean.",
         "ridge": (
-            "A ridge regression of the session mean on calibration mean, deviation, band-centred mean and band, "
+            "A ridge regression of the session mean on calibration mean, deviation, band-centered mean and band, "
             "one row per feature."
         ),
         "mlp": "The ridge predictor's inputs through a small neural network with early stopping.",
@@ -601,7 +601,7 @@ class PredictedSessionBaseline:
     mean. const: the recording's calibration mean plus the pool's average of
     session mean minus calibration mean (the source's delta_bar, applied to
     every recording). ridge and mlp: a regression, fitted on the pool, of each
-    session-mean entry on its calibration mean, deviation, band-centred mean
+    session-mean entry on its calibration mean, deviation, band-centered mean
     and band one-hot, after a StandardScaler, as the source's feats. Every
     predictor but global reads the recording's calibration rows and applies
     the result to rows before them, so it is not causal.
@@ -751,7 +751,7 @@ TRAIN_DEPLOY_DOCS: dict[str, str] = {
         "({id: ..., parameters}) or an id. The default is the whole-session mean, the offline oracle."
     ),
     "deploy": (
-        "The baseline of every other recording, the ones the fold tests (a verification gallery's enrolment and "
+        "The baseline of every other recording, the ones the fold tests (a verification gallery's enrollment and "
         "probes alike). The default is the calibration trial's mean (trials [2], subtract). The run's causal "
         "verdict is this side's."
     ),
@@ -810,8 +810,8 @@ class TrainDeploy:
     """One baseline on the recordings a fold trains on and another on the rest: train offline, deploy online.
 
     exp08 neutral_offset_async.py and neutral_seeded_causal.py conditions B
-    and C: the model is trained on features normalised the offline way (the
-    whole-session mean) and scored on features normalised the way a live
+    and C: the model is trained on features normalized the offline way (the
+    whole-session mean) and scored on features normalized the way a live
     system can (a calibration trial), so an offset present on the test side
     only cannot cancel. A recording is train side when it holds a training
     row of the fold. Either side may itself be fold-fitted, fitted on its own

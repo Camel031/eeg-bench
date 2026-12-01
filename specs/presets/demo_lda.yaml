@@ -1,6 +1,6 @@
-# Milestone chain with LDA in place of the random forest
+# The random-forest causal chain with LDA in place of the random forest
 #
-# Demo preset on synthetic recordings. Only the model differs from demo_milestone_chain.
+# Demo preset on synthetic recordings. Only the model differs from demo_rf_causal_chain.
 # Every demo_* preset shares the dataset, protocol, task, controls and seeds, so their records land in one
 # comparison group and differ only on the representation or the model. Synthetic numbers say the chain runs
 # and how the options move a number on data with a known effect and drift; they say nothing about EEG.

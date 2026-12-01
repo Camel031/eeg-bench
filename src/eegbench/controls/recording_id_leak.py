@@ -1,7 +1,7 @@
 """Recording-id leak diagnostic.
 
 How much recording identity do the assembled features still carry? Every row
-of the design matrix is labelled with its recording's number, recordings
+of the design matrix is labeled with its recording's number, recordings
 sorted by (subject, session); every stride-th row of the whole matrix is kept
 (one global stride, as in Z[::6]); and an internal random forest (sqrt
 features, a fixed random_state) is cross-validated on those rows. The mean
@@ -15,7 +15,7 @@ StratifiedKFold, which is what cross_val_score(cv=k) does, so it reproduces the
 source numbers exactly. grouping trial, the default, splits the sorted
 distinct trial ids of the kept rows into cv contiguous blocks and holds each
 block out in turn (a PredefinedSplit), so no trial is on both sides of a fold
-and neighbouring epochs of one trial cannot carry the answer. The blocks are
+and neighboring epochs of one trial cannot carry the answer. The blocks are
 cut from the trial ids of all recordings together, so a recording whose kept
 rows all fall in one block (a session that holds one trial, or only trials
 of one block) has no training row in the fold that holds that block out, and

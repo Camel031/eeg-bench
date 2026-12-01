@@ -18,7 +18,7 @@ from eegbench.values import NoneType, coerce
 REPRESENTATION_ORDER_DEFAULT = ["features", "smoother", "baseline", "assembly"]
 """The order the reference pipeline applies the representation steps in.
 
-The design document's figure draws baseline before smoother; the pipeline this
+Some write-ups put baseline before smoother; the pipeline this
 system reproduces smooths first. A time-varying filter and a running mean do
 not commute, so the order is a spec field rather than a fact about the code.
 """

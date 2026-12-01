@@ -29,10 +29,10 @@ RIDGE_DEFAULTS: dict[str, Any] = {
 RIDGE_DOCS: dict[str, str] = {
     "alpha": (
         "Strength of the L2 penalty on the coefficients; larger values shrink them more and 0 is ordinary least "
-        "squares. The intercept is not penalised. Must be at least 0; the default is sklearn's."
+        "squares. The intercept is not penalized. Must be at least 0; the default is sklearn's."
     ),
     "fit_intercept": (
-        "When true an intercept is fitted, so the targets need not be centred; when false the prediction for an "
+        "When true an intercept is fitted, so the targets need not be centered; when false the prediction for an "
         "all-zero row is 0."
     ),
 }

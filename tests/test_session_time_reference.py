@@ -251,6 +251,8 @@ def test_the_plan_refuses_a_step_that_would_transform_the_session_time(
 
 
 def test_the_plan_refuses_an_estimator_that_would_read_the_waveform_instead_of_the_time(no_loading: None) -> None:
+    # Resolving an eegnet spec needs the torch extra; without it the spec is refused earlier, for another reason.
+    pytest.importorskip("torch")
     with pytest.raises(CapabilityError, match="time-only reference arm") as refused:
         plan(resolve_spec(_reference_spec(model={"id": "eegnet"})))
     assert "estimator 'eegnet' reads the waveform" in str(refused.value)

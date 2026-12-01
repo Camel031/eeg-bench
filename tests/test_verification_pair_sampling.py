@@ -162,7 +162,7 @@ def test_template_k_zero_uses_every_enrolment_epoch_of_the_claimed_subject_under
 
 
 def test_the_total_scheme_reproduces_the_earlier_pair_sampler_draw_for_draw() -> None:
-    """The loop of the earlier probe code scripts/probe_paperA_sessions.py pair_set, transcribed, with k = template_k = probe_k."""
+    """The loop of the earlier probe code's session pair_set, transcribed, with k = template_k = probe_k."""
     index = _index(n_subjects=4)
     k, n_pairs, seed = 2, 6, 9
     task = VerificationTask(

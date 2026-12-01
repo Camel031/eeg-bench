@@ -1,6 +1,6 @@
 """Layered fingerprints.
 
-Three tiers, following the design document:
+Three tiers:
 
 1. Common ground. A difference here means the two runs are not answering the
    same question, so the comparison is refused.

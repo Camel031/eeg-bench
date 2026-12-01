@@ -403,19 +403,19 @@ class ServiceApp:
     def _something_to_run(self, spec: Mapping[str, Any], axes: list[dict[str, Any]], mode: str) -> None:
         """A submission every point of which the results directory already holds is refused, not queued.
 
-        The design says a run the shared folder already has is reused rather
+        A run the shared folder already has is reused rather
         than run again. A sweep does that by itself: it skips the points whose
         record is there and runs the rest. A single run does not, so a
         submission of a point the directory already holds used to be queued,
         run again, and saved beside the record it matched, while the check that
         came a moment before had said the record was already saved. The two
-        cannot both be true, and the one worth keeping is the design's, so the
+        cannot both be true, and the one worth keeping is reuse, so the
         service refuses a submission that would produce no record that is not
         already there and names the record it matched.
 
         Only a submission all of whose points exist is refused. A sweep with
         one new point among four is queued and runs the one, which is the
-        reuse the design asks for and not a refusal. A point the pipeline
+        reuse described above and not a refusal. A point the pipeline
         refuses is not a point that exists, so a spec the page chose to send
         anyway still reaches the queue and is refused there, by the run, with
         the run's own reason.

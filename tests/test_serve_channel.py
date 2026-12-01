@@ -16,7 +16,7 @@ that is still answering before it returns, and a start holds the start lock
 while it judges a leftover socket file.
 
 The file modes are asserted twice on purpose. The Linux tests watch `listen`
-put them on a real socket file, which is the behaviour; the first test here
+put them on a real socket file, which is the behavior; the first test here
 asserts the numbers and what they grant, which is all that can be watched on a
 machine with no Unix sockets, and is what stands between this repository and a
 one-character change that opens server mode to every account on the machine.

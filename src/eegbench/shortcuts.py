@@ -2,8 +2,8 @@
 
 Two failures that look different in the literature are the same failure here.
 If the label is a property of the person and the person is on both sides, a
-model that recognises the person wins. If the label is a property of the trial
-and the trial is on both sides, a model that recognises the trial wins. Both
+model that recognizes the person wins. If the label is a property of the trial
+and the trial is on both sides, a model that recognizes the trial wins. Both
 are a split whose groups straddle train and test at the height the label is
 inherited from.
 
@@ -28,9 +28,9 @@ Three weaker issues are warned about rather than blocked:
   time in its session (positional, such as session_time) is named apart:
   it reads the time from the recording, so reordering the stream does not
   break the correlate it carries.
-- An epoch-level label whose trials straddle the split: neighbouring epochs
+- An epoch-level label whose trials straddle the split: neighboring epochs
   of one trial are strongly correlated in time, so a model can score well by
-  recognising the moment rather than the label.
+  recognizing the moment rather than the label.
 - A binary label that follows session time within recordings (drowsy trials
   late in a drive): time_trend_warnings, which shortcut_report runs for
   predictor tasks over the rows some fold uses, takes each recording's
@@ -94,7 +94,7 @@ def precheck(
     A label inherited at the session level on a protocol whose folds each test
     exactly one session is refused too: every fold then tests a single class,
     and inside a subject the label cannot be told apart from the session the
-    model is asked to generalise across. For a task that fits a continuous
+    model is asked to generalize across. For a task that fits a continuous
     target instead of the class labels (class_labels false), label_level is the
     target's declared level and the same rules hold for the target.
     """
@@ -115,9 +115,9 @@ def precheck(
             )
         return ShortcutReport(blocking=False, problems=(), warnings=())
     advice = {
-        LabelLevel.SUBJECT: "recognising the person is enough; use cross_subject",
-        LabelLevel.SESSION: f"recognising the recording is enough, and the {what} is collinear with it",
-        LabelLevel.TRIAL: "recognising the trial is enough",
+        LabelLevel.SUBJECT: "recognizing the person is enough; use cross_subject",
+        LabelLevel.SESSION: f"recognizing the recording is enough, and the {what} is collinear with it",
+        LabelLevel.TRIAL: "recognizing the trial is enough",
     }
     return ShortcutReport(
         blocking=True,
@@ -222,7 +222,7 @@ def shortcut_report(
             where = ", ".join(f"{c}={v}" for c, v in zip(columns, example))
             problems.append(
                 f"the {what} is inherited at the {level.value} level and fold {fold_id} puts "
-                f"the {level.value} group ({where}) on both sides, so recognising that "
+                f"the {level.value} group ({where}) on both sides, so recognizing that "
                 f"{level.value} is enough to score well"
             )
 
@@ -233,8 +233,8 @@ def shortcut_report(
             fold_id, example = straddle
             warnings.append(
                 f"the {what} changes between epochs and fold {fold_id} puts epochs of one trial "
-                f"(subject {example[0]}, session {example[1]}, trial {example[2]}) on both sides; neighbouring "
-                "epochs are strongly correlated in time, so a model can score well by recognising the moment "
+                f"(subject {example[0]}, session {example[1]}, trial {example[2]}) on both sides; neighboring "
+                "epochs are strongly correlated in time, so a model can score well by recognizing the moment "
                 f"rather than the {what}"
             )
 

@@ -1,6 +1,6 @@
-"""Edge cases the fourth audit round found in tasks, estimators and statistics.
+"""Edge cases in tasks, estimators and statistics.
 
-Each test pins one confirmed finding: a verification headline that pooled
+Each test pins one bug that was found and fixed: a verification headline that pooled
 every run's pairs, a z baseline that accepted a negative eps and let NaN into
 the design matrix, a coverage rule whose run and plan disagreed on a hop that
 is not a whole number of seconds, scorer and predictor outputs that were not

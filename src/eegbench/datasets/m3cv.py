@@ -122,7 +122,7 @@ M3CV_CHANNELS = (
     "P6", "AF7", "AF8", "FT7", "FT8", "TP7", "TP8", "PO7", "PO8", "Fpz",
     "CPz", "POz", "Oz", "FCz", "Marker",
 )
-"""The rows of epoch_data, from the earlier probe code scripts/probe_stack.py:48-56 (provenance unverified)."""
+"""The rows of epoch_data, from the earlier probe code's scripts/probe_stack.py:48-56 (provenance unverified)."""
 EEG_CHANNELS = M3CV_CHANNELS[:64]
 _MAT_ERRORS = (
     MatReadError, OSError, ValueError, TypeError, KeyError, IndexError, EOFError, NotImplementedError,
@@ -132,7 +132,7 @@ _MAT_ERRORS = (
 
 
 class _Entry(NamedTuple):
-    """One labelled row of a label table: which file, whose, which session and which task."""
+    """One labeled row of a label table: which file, whose, which session and which task."""
 
     part: str
     epoch_id: str
@@ -172,7 +172,7 @@ def _canonical(params: dict[str, Any]) -> dict[str, Any]:
 M3CV_DOCS: dict[str, str] = {
     "subjects": (
         "M3CV subject numbers to read, the number in the SubjectID (sub001 is 1); null reads every subject "
-        "with labelled epochs in the chosen parts. An empty list is rejected, and a subject with no epoch in "
+        "with labeled epochs in the chosen parts. An empty list is rejected, and a subject with no epoch in "
         "the chosen parts stops planning with an error."
     ),
     "parts": (
@@ -180,7 +180,7 @@ M3CV_DOCS: dict[str, str] = {
         "session 2) and Testing (session 2 of all 95). Testing rows whose SubjectID is None, the hidden "
         "competition labels, are never read. Order and repeats do not matter; an empty list is rejected."
     ),
-    "label": "What each epoch is labelled with: its subject, or the task id of its trial.",
+    "label": "What each epoch is labeled with: its subject, or the task id of its trial.",
     "epoch_sec": (
         "Length of each epoch in seconds. The release ships 4 s epochs, so this must divide 4.0 into a whole "
         "number of epochs (4.0, 2.0, 1.0 and so on); each shipped epoch is cut into consecutive epochs of "
@@ -364,7 +364,7 @@ class M3cvAdapter:
         return concat_epoch_sets(list(self.iter_recordings(root)))
 
     def _chosen(self, root: Path | None) -> list[_Entry]:
-        """The labelled rows of the chosen parts for the selected subjects, read from the label tables."""
+        """The labeled rows of the chosen parts for the selected subjects, read from the label tables."""
         if root is None:
             raise missing_data(root, f"{self.parts[0]}_Info.csv", self.id)
         entries: list[_Entry] = []
@@ -390,12 +390,12 @@ class M3cvAdapter:
                     )
                 entries.append(entry)
         if not entries:
-            raise MissingDataError(f"the label tables of {', '.join(self.parts)} under {root} list no labelled epoch")
+            raise MissingDataError(f"the label tables of {', '.join(self.parts)} under {root} list no labeled epoch")
         if self.subjects is not None:
             unknown = sorted(set(self.subjects) - set(written))
             if unknown:
                 raise CapabilityError(
-                    f"dataset.subjects names subject(s) {unknown} that have no labelled epoch in "
+                    f"dataset.subjects names subject(s) {unknown} that have no labeled epoch in "
                     f"{', '.join(self.parts)}; present subjects are {sorted(written)}"
                 )
             entries = [entry for entry in entries if entry.subject in self.subjects]
@@ -448,7 +448,7 @@ class M3cvAdapter:
 
 
 def _read_info(path: Path, part: str) -> list[_Entry]:
-    """The labelled rows of one label table; rows whose SubjectID is None are skipped."""
+    """The labeled rows of one label table; rows whose SubjectID is None are skipped."""
     try:
         with open(path, encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)

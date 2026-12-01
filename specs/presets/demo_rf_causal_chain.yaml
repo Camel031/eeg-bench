@@ -1,12 +1,12 @@
-# Milestone chain: Kalman smoothing, causal running mean, contrast lag, random forest
+# Random-forest causal chain: Kalman smoothing, causal running mean, contrast lag, random forest
 #
-# Demo preset on synthetic recordings. It is the chain of specs/seed_rf_causal_baseline.yaml (the SEED 0.787 milestone) on synthetic data.
+# Demo preset on synthetic recordings. It is the chain of specs/seed_rf_causal_baseline.yaml (the SEED random-forest causal baseline) on synthetic data.
 # Every demo_* preset shares the dataset, protocol, task, controls and seeds, so their records land in one
 # comparison group and differ only on the representation or the model. Synthetic numbers say the chain runs
 # and how the options move a number on data with a known effect and drift; they say nothing about EEG.
 
 run:
-  name: demo_milestone_chain
+  name: demo_rf_causal_chain
 
 dataset:
   id: synthetic

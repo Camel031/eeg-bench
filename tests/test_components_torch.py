@@ -356,7 +356,7 @@ def test_dgcnn_learns_its_adjacency_during_training(torch: ModuleType) -> None:
     assert fitted.decision_scores(x).shape == (len(x), 3)
 
 
-# Shared training behaviour
+# Shared training behavior
 
 
 def test_the_task_class_weight_becomes_the_loss_weight_per_class(torch: ModuleType) -> None:

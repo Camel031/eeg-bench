@@ -1,9 +1,9 @@
 # SADT alert versus drowsy (Cui 2021 labels), glasses electrodes, cross-subject
 #
 # Fatigue: each lane-departure trial gives the 4 s before the deviation; alert and drowsy follow the Cui 2021 reaction-time rule, other trials are left out.
-# It mirrors the the earlier probe code prepared build of this dataset: the four glasses electrodes F8, FT8, T7, TP7 and 4 s
-# epochs. It is a starting configuration, not a reproduction of a published number. The raw data sit on D:, so run
-# it with --data-root sadt=D:/sadt_raw. A plan hashes every selected file for the data manifest; to reuse those
+# It mirrors the prepared build of this dataset from earlier probe scripts: the four glasses electrodes F8, FT8, T7, TP7 and 4 s
+# epochs. It is a starting configuration, not a reproduction of a published number. Run
+# it with --data-root sadt=/path/to/sadt_raw. A plan hashes every selected file for the data manifest; to reuse those
 # checksums across runs, add execution.cache_dir and execution.hash_cache: true.
 
 run:

@@ -6,7 +6,7 @@ identity. covariance returns its diagonal and then its strict upper triangle
 row by row, raw; the tangent returns the same entries of the matrix logarithm
 (eigenvalues floored at eig_floor), off-diagonals times sqrt(2). Both are
 checked against an independent numpy computation, the tangent against a
-transcription of the the earlier probe code probe path (probe_dortmund.py:170 with ridge
+transcription of the earlier probe path (probe_dortmund.py:170 with ridge
 1e-5). Each epoch is computed on its own. The plan refuses bands the sampling
 rate or the epoch cannot carry, contrasts on raw covariances, and electrode
 names holding the pair separator, before any recording is read, and warns

@@ -2,10 +2,10 @@
 
 Fifteen subjects, three sessions, fifteen trials of 200 one-second epochs, 62
 channels at 200 Hz: the same epoch count order, channel count and design width
-as the SEED milestone. Everything except reading .mat files runs as it would on
+as the SEED random-forest baseline. Everything except reading .mat files runs as it would on
 SEED: streaming feature extraction, the global-walk clip order, per-trial
 Kalman, running-mean baseline, 1116-column assembly, 45 folds of a 200-tree
-forest, the statistics the milestone would ask for, and saving and loading the
+forest, the statistics that spec asks for, and saving and loading the
 record.
 
 The stage times come from the record's own timing, so this script measures

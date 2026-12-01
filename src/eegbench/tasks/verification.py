@@ -1,7 +1,7 @@
 """The verification task.
 
 A verification task does not fit and predict. It builds a template for each
-gallery subject from the enrolment session, scores probes from the probe
+gallery subject from the enrollment session, scores probes from the probe
 session against every template, and reports how well genuine pairs separate
 from impostor pairs. Which epochs make a template and a probe unit, and how
 many, belong here in the task, because changing K changes the answer and is
@@ -12,8 +12,8 @@ Under `pairs: all` every probe unit is scored against every gallery template,
 so the genuine and impostor pairs are exhaustive.
 
 Under `pairs: sampled` each pair draws its own epochs, the way the source
-probe scripts did: template_k enrolment epochs of the claimed subject (every
-enrolment epoch when template_k is 0) and probe_k probe epochs of the probe
+probe scripts did: template_k enrollment epochs of the claimed subject (every
+enrollment epoch when template_k is 0) and probe_k probe epochs of the probe
 subject, each without replacement, with numpy's default_rng seeded by the
 pair seed. A template is the scorer's enrol of its epochs and a probe the
 mean of its epochs, as under `all`. The draw reads nothing but the fold's
@@ -28,7 +28,7 @@ representation sees the same pairs. Two schemes set the counts:
 - total (n_genuine_total, n_impostor_total): that many genuine pairs, each for
   a gallery subject drawn uniformly with replacement, then that many impostor
   pairs, each from two distinct gallery subjects (the claimed subject first).
-  This reproduces the pair sampler of the earlier probe code's probe scripts draw for draw
+  This reproduces the pair sampler of the earlier probe scripts draw for draw
   when their subjects are listed in ascending order and each recording's rows
   are in trial and onset order: those scripts draw epochs from their data rows
   in row order, this sampler from each subject's rows ordered by trial and
@@ -39,7 +39,7 @@ beside the control and model seeds. The scored unit is then a pair, not a
 probe unit: pairs of one subject share epochs and templates, so they are not
 independent, and the subject bootstrap covers only the dependence between
 subjects. The probe-side weighting the bootstrap uses for verification is an
-open research decision (docs/backlog.md); sampling does not change it.
+open research decision; sampling does not change it.
 
 How templates and probe units are formed lives in GalleryTask, which the
 identification task shares, so the two tasks score the same units.
@@ -78,8 +78,8 @@ VERIFICATION_DOCS: dict[str, str] = {
         "It must differ from enrol_session, and every gallery subject needs both sessions."
     ),
     "template_k": (
-        "Number of enrolment epochs per subject that make the template: the first template_k "
-        "in trial then onset order. 0 uses all enrolment epochs; negative values are rejected, "
+        "Number of enrollment epochs per subject that make the template: the first template_k "
+        "in trial then onset order. 0 uses all enrollment epochs; negative values are rejected, "
         "and a subject with fewer epochs stops the fold with an error."
     ),
     "probe_k": (
@@ -97,9 +97,9 @@ VERIFICATION_DOCS: dict[str, str] = {
 
 SAMPLING_DOCS: dict[str, str] = {
     "template_k": (
-        "Number of enrolment epochs per subject that make the template: the first template_k in trial then "
+        "Number of enrollment epochs per subject that make the template: the first template_k in trial then "
         "onset order, or under pairs: sampled template_k drawn at random without replacement for each pair. "
-        "0 uses all enrolment epochs; a subject with fewer epochs stops the fold with an error."
+        "0 uses all enrollment epochs; a subject with fewer epochs stops the fold with an error."
     ),
     "probe_k": (
         "Number of probe-session epochs averaged into one probe unit: consecutive epochs in trial then onset "
@@ -163,7 +163,7 @@ class ScoredProbes:
 @dataclass(frozen=True)
 class SampledPairs:
     """The pairs one pair seed draws: per pair, the probe subject, the claimed subject and the index rows of
-    the template's enrolment epochs and of the probe's epochs, in the order they were drawn."""
+    the template's enrollment epochs and of the probe's epochs, in the order they were drawn."""
 
     probe_subject: np.ndarray
     claimed_subject: np.ndarray
@@ -172,7 +172,7 @@ class SampledPairs:
 
 
 class GalleryTask:
-    """Enrolment templates and probe units, formed the same way for every gallery task."""
+    """Enrollment templates and probe units, formed the same way for every gallery task."""
 
     id = "gallery"
     family = "scorer"
@@ -181,7 +181,7 @@ class GalleryTask:
         if enrol_session == probe_session:
             raise ValueError("enrol_session and probe_session must differ")
         if template_k < 0 or probe_k < 1:
-            raise ValueError("template_k must be 0 (all enrolment epochs) or positive, probe_k at least 1")
+            raise ValueError("template_k must be 0 (all enrollment epochs) or positive, probe_k at least 1")
         self.enrol_session = int(enrol_session)
         self.probe_session = int(probe_session)
         self.template_k = int(template_k)
@@ -296,7 +296,7 @@ class GalleryTask:
         for subject in gallery:
             if self.template_k and len(enrol_of[int(subject)]) < self.template_k:
                 raise CapabilityError(
-                    f"subject {subject} has {len(enrol_of[int(subject)])} enrolment epochs, template_k is "
+                    f"subject {subject} has {len(enrol_of[int(subject)])} enrollment epochs, template_k is "
                     f"{self.template_k}"
                 )
         for subject in gallery:
@@ -344,7 +344,7 @@ class GalleryTask:
         )
 
     def _gallery(self, index: EpochIndex, test: np.ndarray, fold_id: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """The fold's enrolment rows, probe rows and gallery: the subjects with test rows in both sessions."""
+        """The fold's enrollment rows, probe rows and gallery: the subjects with test rows in both sessions."""
         enrol = test[index.session_id[test] == self.enrol_session]
         probe = test[index.session_id[test] == self.probe_session]
         gallery = np.intersect1d(np.unique(index.subject_id[enrol]), np.unique(index.subject_id[probe]))
@@ -464,7 +464,7 @@ class VerificationTask(GalleryTask):
         for subject in enrol_of:
             if self.template_k and len(enrol_of[subject]) < self.template_k:
                 raise CapabilityError(
-                    f"subject {subject} has {len(enrol_of[subject])} enrolment epochs, template_k is "
+                    f"subject {subject} has {len(enrol_of[subject])} enrollment epochs, template_k is "
                     f"{self.template_k}"
                 )
             if len(probe_of[subject]) < self.probe_k:
@@ -523,7 +523,7 @@ class VerificationTask(GalleryTask):
             if self.template_k:
                 templates.append(fitted.enrol(context.inputs(rows)))
                 continue
-            # Every enrolment epoch makes the template, so a subject's template is built once.
+            # Every enrollment epoch makes the template, so a subject's template is built once.
             if claimed not in full:
                 full[claimed] = fitted.enrol(context.inputs(rows))
             templates.append(full[claimed])

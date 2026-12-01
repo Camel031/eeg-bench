@@ -5,7 +5,7 @@ options are the ones the source pipeline calls illegal for a live system: they
 are fold safe, because they never look outside one recording, but they are not
 causal, because the first second is corrected using the last one.
 
-causal_warmup_z and ewma_z are the source pipeline's two running normalisers
+causal_warmup_z and ewma_z are the source pipeline's two running normalizers
 (exp01 `_causal`, exp05 ewma_sweep), transcribed expression for expression so
 they reproduce its numbers bit for bit. calibration_reference is its frozen
 calibration baselines (calib60, the single-clip and five-clip neutral
@@ -133,7 +133,7 @@ CAUSAL_RUNNING_MEAN_CHOICE_DOCS: dict[str, dict[Any, str]] = {
         ),
         "per_trial": (
             "The mean restarts wherever the trial id changes in streaming order, so each trial is "
-            "centred on its own past only."
+            "centered on its own past only."
         ),
     },
 }
@@ -180,7 +180,7 @@ class CausalRunningMean:
 
 CAUSAL_RUNNING_Z_DOCS: dict[str, str] = {
     "reset": (
-        "Where the running mean and running variance restart. Each epoch is centred on the "
+        "Where the running mean and running variance restart. Each epoch is centered on the "
         "running mean of its segment, itself included, and divided by the running standard "
         "deviation, in streaming order."
     ),
@@ -199,7 +199,7 @@ CAUSAL_RUNNING_Z_CHOICE_DOCS: dict[str, dict[Any, str]] = {
         ),
         "per_trial": (
             "Mean and variance restart wherever the trial id changes in streaming order, so each "
-            "trial is standardised on its own past only."
+            "trial is standardized on its own past only."
         ),
     },
 }
@@ -269,7 +269,7 @@ class WholeSessionMean:
 WHOLE_SESSION_Z_DOCS: dict[str, str] = {
     "eps": (
         "Floor on each feature's standard deviation over the whole recording (one subject and "
-        "session): where the deviation is below eps the feature is only centred (divided by 1) "
+        "session): where the deviation is below eps the feature is only centered (divided by 1) "
         "instead of scaled. Must not be negative."
     ),
 }
@@ -277,7 +277,7 @@ WHOLE_SESSION_Z_DOCS: dict[str, str] = {
 
 @register("baseline", "whole_session_z", defaults={"eps": 1e-12}, causal=False, fold_safe=True, docs=WHOLE_SESSION_Z_DOCS)
 class WholeSessionZ:
-    """Standardise within the recording; reads the future, never another subject."""
+    """Standardize within the recording; reads the future, never another subject."""
 
     id = "whole_session_z"
     estimation_scope = "recording"
@@ -313,13 +313,13 @@ WARMUP_SEC_DOC = (
 CAUSAL_WARMUP_Z_DOCS: dict[str, str] = {
     "reset": (
         "Where the running mean, the running variance and the warm-up restart. Each epoch is "
-        "centred on the running mean of its segment, itself included, and divided by the running "
+        "centered on the running mean of its segment, itself included, and divided by the running "
         "standard deviation, in streaming order."
     ),
     "warmup_sec": WARMUP_SEC_DOC,
     "sd_floor": (
         "Floor on the running standard deviation (population, ddof 0): where it is below sd_floor "
-        "the epoch is only centred (divided by 1) instead of scaled. Nothing is added inside the "
+        "the epoch is only centered (divided by 1) instead of scaled. Nothing is added inside the "
         "square root. Must not be negative."
     ),
 }
@@ -349,7 +349,7 @@ CAUSAL_WARMUP_Z_CHOICE_DOCS: dict[str, dict[Any, str]] = {
     choice_docs=CAUSAL_WARMUP_Z_CHOICE_DOCS,
 )
 class CausalWarmupZ:
-    """Running z-score with a floored deviation and zeroed warm-up epochs, as the source's causal normaliser.
+    """Running z-score with a floored deviation and zeroed warm-up epochs, as the source's causal normalizer.
 
     It differs from causal_running_z in the two ways the source numbers depend
     on: a deviation below sd_floor divides by 1 instead of eps being added
@@ -412,7 +412,7 @@ EWMA_Z_DOCS: dict[str, str] = {
     "warmup_sec": WARMUP_SEC_DOC,
     "sd_floor": (
         "Floor on the weighted standard deviation: where it is below sd_floor the epoch is only "
-        "centred (divided by 1) instead of scaled, as at a segment's first epoch, where the "
+        "centered (divided by 1) instead of scaled, as at a segment's first epoch, where the "
         "variance is 0. Must not be negative."
     ),
 }
@@ -446,10 +446,10 @@ class EwmaZ:
 
     Transcribed from exp05 ewma_sweep.py expression for expression: the mean
     starts at the segment's first epoch and the variance at 0, both are
-    updated before the epoch is standardised, and the first warmup_sec are
+    updated before the epoch is standardized, and the first warmup_sec are
     then set to 0. At a 1 s hop the gain equals the source's 1 - 2^(-1/h) bit
     for bit, so the output does too. The ewma smoother averages the level;
-    this step standardises. A segment no longer than the warm-up is refused,
+    this step standardizes. A segment no longer than the warm-up is refused,
     as in causal_warmup_z.
     """
 
@@ -542,7 +542,7 @@ CALIBRATION_REFERENCE_DOCS: dict[str, str] = {
     "mode": "How the calibration statistics are removed from every row of the recording.",
     "sd_floor": (
         "Floor on the calibration standard deviation (population, ddof 0) under mode zscore: where "
-        "it is below sd_floor the feature is only centred (divided by 1) instead of scaled. Ignored "
+        "it is below sd_floor the feature is only centered (divided by 1) instead of scaled. Ignored "
         "under mode subtract. Must not be negative."
     ),
     "per_channel": (
@@ -591,7 +591,7 @@ CALIBRATION_REFERENCE_CHOICE_DOCS: dict[str, dict[Any, str]] = {
 class CalibrationReference:
     """Remove statistics taken once from a calibration part of each recording and frozen for all its rows.
 
-    The design's frozen single-clip baseline is source trials, trials [the
+    A frozen single-clip baseline is source trials, trials [the
     calibration trial], mode subtract. calib60 is source first_seconds,
     first_sec 60, mode zscore, sd_floor 1e-8 (exp01 realtime_norm.py
     `_calib`). The neutral five-clip baseline is source trials, trials [2, 5,
@@ -762,7 +762,7 @@ REFERENCE_CHANNEL_DOCS: dict[str, str] = {
 
 REFERENCE_CHANNEL_CHOICE_DOCS: dict[str, dict[Any, str]] = {
     "mode": {
-        "subtract": "Subtract the reference channel's value from every channel: the design's diff-ref.",
+        "subtract": "Subtract the reference channel's value from every channel (diff-ref).",
         "divide": (
             "Divide every channel by the reference channel's value with no zero guard, as the source "
             "ratio_ref; a zero reference is refused as a non-finite design value."
@@ -784,7 +784,7 @@ REFERENCE_CHANNEL_CHOICE_DOCS: dict[str, dict[Any, str]] = {
     choice_docs=REFERENCE_CHANNEL_CHOICE_DOCS,
 )
 class ReferenceChannel:
-    """Subtract or divide by a fixed reference channel, per band: the design's diff-ref, and ratio_ref.
+    """Subtract or divide by a fixed reference channel, per band: diff-ref and ratio_ref.
 
     The source pipeline chose the reference per band as the channel whose
     session means varied least across other subjects' recordings (the argmin

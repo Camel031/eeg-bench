@@ -255,17 +255,17 @@ def test_a_job_json_holding_a_foreign_process_id_is_never_signalled(
     The id here is this test's own process, which is alive and is certainly not
     a run this queue started. A machine hands the same id to something else
     soon enough, and on Windows a console event addressed to an id reaches a
-    whole console group, so signalling on that evidence ends a stranger. The
+    whole console group, so signaling on that evidence ends a stranger. The
     run's own process reads the cancel file instead, and it owns its child.
     """
-    signalled: list[tuple[Any, int]] = []
+    signaled: list[tuple[Any, int]] = []
     real_kill = os.kill
 
     def watch(pid: Any, number: int, *rest: Any) -> Any:
-        signalled.append((pid, int(number)))
+        signaled.append((pid, int(number)))
         if int(number) == 0:  # a liveness probe on POSIX, which sends nothing
             return real_kill(pid, number, *rest)
-        raise AssertionError(f"the queue signalled process {pid} with signal {number}")
+        raise AssertionError(f"the queue signaled process {pid} with signal {number}")
 
     stranger = os.getpid()
     _write_job(tmp_path, "9" * 12, state="running", pid=stranger, started_utc="2026-09-16T10:00:00+00:00")
@@ -275,7 +275,7 @@ def test_a_job_json_holding_a_foreign_process_id_is_never_signalled(
     job = queue.cancel("9" * 12, "ada")
 
     monkeypatch.undo()
-    assert [entry for entry in signalled if entry[1] != 0] == [], "the queue signalled a process it cannot vouch for"
+    assert [entry for entry in signaled if entry[1] != 0] == [], "the queue signaled a process it cannot vouch for"
     assert job is not None and job["state"] == "running", "a cancel does not decide the state of a running job"
     written = json.loads((tmp_path / "jobs" / ("9" * 12) / CANCEL_FILE).read_text(encoding="utf-8"))
     assert written["user"] == "ada" and written["requested_utc"]

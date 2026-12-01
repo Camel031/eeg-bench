@@ -1,6 +1,6 @@
-"""Review fixes in the representation steps: montage, features, baselines, fitted baselines and assembly.
+"""Regression tests for the representation steps: montage, features, baselines, fitted baselines and assembly.
 
-Each test pins one guarantee a code review found broken: the pair features
+Each test pins one guarantee that was once broken: the pair features
 hold one filtered stream at a time and name a band edge past Nyquist as
 such; the plan warns when a linked-mastoid reference leaves the kept
 channels rank deficient; the montage refuses a non-finite sample in any
@@ -141,8 +141,8 @@ def test_the_pair_features_hold_one_filtered_stream_at_a_time_and_give_the_same_
     ]
     rows, columns = np.triu_indices(16, k=1)
     for s, stream in enumerate(streams):
-        centred = stream - stream.mean(axis=-1, keepdims=True)
-        covariances = np.einsum("nct,ndt->ncd", centred, centred) / 200 + 1e-5 * np.eye(16)[None]
+        centered = stream - stream.mean(axis=-1, keepdims=True)
+        covariances = np.einsum("nct,ndt->ncd", centered, centered) / 200 + 1e-5 * np.eye(16)[None]
         expected = np.concatenate(
             [covariances[:, np.arange(16), np.arange(16)], covariances[:, rows, columns]], axis=1
         )

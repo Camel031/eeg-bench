@@ -22,7 +22,7 @@ def test_every_shipped_spec_resolves(path: Path) -> None:
     assert resolved.name
 
 
-def test_the_seed_milestone_spec_encodes_the_reference_configuration() -> None:
+def test_the_seed_rf_baseline_spec_encodes_the_reference_configuration() -> None:
     spec = load_spec_file(SPEC_DIR / "seed_rf_causal_baseline.yaml")
     assert spec.component_id("dataset") == "seed"
     assert spec.component_id("montage") == "all62"
@@ -48,7 +48,7 @@ def test_the_seed_milestone_spec_encodes_the_reference_configuration() -> None:
     assert spec.is_fold_safe is True
 
 
-def test_the_milestone_spec_says_where_the_data_should_be_and_stops_when_it_is_not() -> None:
+def test_the_seed_rf_baseline_spec_says_where_the_data_should_be_and_stops_when_it_is_not() -> None:
     from eegbench.runner import run
 
     spec = load_spec_file(SPEC_DIR / "seed_rf_causal_baseline.yaml")
@@ -109,12 +109,12 @@ def test_every_shipped_preset_resolves(path: Path) -> None:
     assert load_spec_file(path).fingerprint.run
 
 
-def test_the_section16_preset_differs_from_the_milestone_in_exactly_the_documented_places() -> None:
+def test_the_summary_preset_differs_from_the_baseline_spec_in_exactly_the_documented_places() -> None:
     from eegbench.spec import compare
 
-    preset = load_spec_file(SPEC_DIR / "presets" / "design_section16.yaml")
-    milestone = load_spec_file(SPEC_DIR / "seed_rf_causal_baseline.yaml")
-    verdict = compare(preset, milestone)
+    preset = load_spec_file(SPEC_DIR / "presets" / "seed_rf_summary_defaults.yaml")
+    baseline = load_spec_file(SPEC_DIR / "seed_rf_causal_baseline.yaml")
+    verdict = compare(preset, baseline)
     differing = set(verdict.blocking_differences) | set(verdict.axis_differences)
     contrast_fields = {
         f"{section}.band_contrasts.{key}" for section in ("assembly", "contrasts") for key in ("name", "pairs", "n_bands")

@@ -203,7 +203,7 @@ DORTMUND_DOCS: dict[str, str] = {
         "and the plan warns."
     ),
     "label": (
-        "What each epoch is labelled with: the eye state of its block, or the subject's sex, age "
+        "What each epoch is labeled with: the eye state of its block, or the subject's sex, age "
         "class or identity. sex and age come from participants.tsv, whose checksum then enters the "
         "data manifest."
     ),

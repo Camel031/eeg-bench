@@ -1,7 +1,7 @@
-"""The five baselines of component batch 1, pinned against the old scripts.
+"""The five baselines, pinned against the old scripts.
 
 causal_warmup_z and ewma_z must equal a transcription of the old loops bit for
-bit in float64 (the source pipeline exp01 realtime_norm.py `_causal`, exp05
+bit in float64 (source pipeline exp01 realtime_norm.py `_causal`, exp05
 ewma_sweep.py `ewma`). calibration_reference must equal the old calib60 and
 neutral-baseline schemes. feature_car and reference_channel must equal the old
 car, diff_ref and ratio_ref formulas, with the reference channel fixed. A
@@ -36,7 +36,7 @@ WARM = 20
 
 
 def old_causal(block: np.ndarray, warm: int = WARM, floor: float = 1e-6) -> np.ndarray:
-    """the source pipeline exp01 realtime_norm.py `_causal`, transcribed as-is; floor is its 1e-6 made a parameter."""
+    """Source pipeline exp01 realtime_norm.py `_causal`, transcribed as-is; floor is its 1e-6 made a parameter."""
     n = np.arange(1, len(block) + 1)[:, None, None]
     cs = np.cumsum(block, 0)
     mu = cs / n
@@ -48,7 +48,7 @@ def old_causal(block: np.ndarray, warm: int = WARM, floor: float = 1e-6) -> np.n
 
 
 def old_ewma(b: np.ndarray, half: float, warm: int = WARM, floor: float = 1e-6) -> np.ndarray:
-    """the source pipeline exp05 ewma_sweep.py `ewma`, transcribed as-is; the half life is in rows, floor is its 1e-6."""
+    """Source pipeline exp05 ewma_sweep.py `ewma`, transcribed as-is; the half life is in rows, floor is its 1e-6."""
     a = 1.0 - 2.0 ** (-1.0 / half)
     m = b[0].copy()
     v = np.zeros_like(m)
@@ -64,13 +64,13 @@ def old_ewma(b: np.ndarray, half: float, warm: int = WARM, floor: float = 1e-6) 
 
 
 def old_calib(block: np.ndarray, n: int = 60, floor: float = 1e-8) -> np.ndarray:
-    """the source pipeline exp01 realtime_norm.py `_calib`, transcribed as-is; floor is its 1e-8 made a parameter."""
+    """Source pipeline exp01 realtime_norm.py `_calib`, transcribed as-is; floor is its 1e-8 made a parameter."""
     mu, sd = block[:n].mean(0), block[:n].std(0)
     return (block - mu) / np.where(sd < floor, 1.0, sd)
 
 
 def old_trial_base(trials: list[int], use_sd: bool) -> Callable[[np.ndarray, np.ndarray], np.ndarray]:
-    """the source pipeline exp08 neutral_baseline.py `trial_base`, transcribed as-is."""
+    """Source pipeline exp08 neutral_baseline.py `trial_base`, transcribed as-is."""
 
     def fn(b: np.ndarray, t: np.ndarray) -> np.ndarray:
         m = np.isin(t, trials)

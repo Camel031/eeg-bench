@@ -7,7 +7,7 @@ a label is inherited from, and this module refuses to build an index whose
 labels move below that height. A protocol compares its grouping level against
 this declaration to decide whether a split cuts the shortcut.
 
-The design document speaks of labels at the trial or block level. A block is a
+Labels may change at the trial or the block level. A block is a
 trial here: a dataset whose label changes per block (Dortmund's eyes-open and
 eyes-closed blocks) writes each block as a trial_id, and `LabelLevel("block")`
 is accepted as the trial level.

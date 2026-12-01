@@ -8,7 +8,7 @@ that note.
 The generator puts a weak class signal in a band, a per-recording offset for
 the causal baseline to remove, and optionally a per-subject spatial gain
 pattern that is stable across sessions, which is what a verification task can
-recognise. Each recording draws from its own generator seeded by
+recognize. Each recording draws from its own generator seeded by
 (seed, subject, session), so re-reading one recording alone gives exactly the
 data the full pass saw. Its manifest row is the generator's parameters, which
 is what identifies the data. A session's trials are laid end to end in trial

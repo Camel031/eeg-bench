@@ -39,7 +39,7 @@ def render_dashboard(payload: Mapping[str, Any]) -> str:
 
 
 def check_page_path(path: Path) -> None:
-    """Refuse a page path that cannot be written, before any record is summarised."""
+    """Refuse a page path that cannot be written, before any record is summarized."""
     if path.is_dir():
         raise EegBenchRefusal(f"{path} is a directory, so the dashboard cannot be written there")
     if not path.parent.is_dir():

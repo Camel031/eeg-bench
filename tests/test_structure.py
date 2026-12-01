@@ -1,4 +1,4 @@
-"""Section three of the gap audit: the slots that were declared but could not be used.
+"""The slots that were declared but could not be used.
 
 Each slot is proven by using it: an estimator that eats waveforms, one that
 eats unflattened features, fold-scoped preprocessing, scored units above the

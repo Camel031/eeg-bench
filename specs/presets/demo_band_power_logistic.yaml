@@ -1,6 +1,6 @@
 # Log band power features with logistic regression
 #
-# Demo preset on synthetic recordings. Features and model differ from demo_milestone_chain: log band power and logistic regression.
+# Demo preset on synthetic recordings. Features and model differ from demo_rf_causal_chain: log band power and logistic regression.
 # Every demo_* preset shares the dataset, protocol, task, controls and seeds, so their records land in one
 # comparison group and differ only on the representation or the model. Synthetic numbers say the chain runs
 # and how the options move a number on data with a known effect and drift; they say nothing about EEG.

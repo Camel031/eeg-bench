@@ -2,7 +2,7 @@
 
 Each predictor must hand sklearn exactly the declared parameters, the model
 seed where the model draws random numbers, and the task's class weight, and
-refuse what it cannot honour: a class weight LDA has no way to apply, a
+refuse what it cannot honor: a class weight LDA has no way to apply, a
 random-forest-only weighting, and parameter values sklearn would reject. The
 mahalanobis scorer must build the pooled within-subject covariance and the
 negative Mahalanobis distance exactly as written in its documentation, checked
@@ -515,9 +515,9 @@ def test_mahalanobis_with_a_fixed_shrinkage_matches_the_numpy_formula() -> None:
     p = x.shape[1]
     covariance = (1 - shrinkage) * pooled + shrinkage * (np.trace(pooled) / p) * np.eye(p)
     rng = np.random.default_rng(1)
-    enrolment = [rng.normal(size=(6, p)) for _ in range(3)]
-    templates = np.vstack([fitted.enrol(rows) for rows in enrolment])
-    assert np.allclose(templates, np.vstack([rows.mean(axis=0) for rows in enrolment]))
+    enrollment = [rng.normal(size=(6, p)) for _ in range(3)]
+    templates = np.vstack([fitted.enrol(rows) for rows in enrollment])
+    assert np.allclose(templates, np.vstack([rows.mean(axis=0) for rows in enrollment]))
     probes = rng.normal(size=(7, p))
     scores = fitted.score(templates, probes)
     assert scores.shape == (7, 3)
@@ -555,8 +555,8 @@ def test_a_covariance_singular_at_full_shrinkage_is_blamed_on_zero_variance_not_
 def test_mahalanobis_ledoit_wolf_uses_sklearns_coefficient_on_the_centred_rows() -> None:
     x, subjects = _subjects_design(n_subjects=3, per_subject=6, n_features=8)
     fitted = MahalanobisScorer().fit(x, subjects, _meta(len(x)), seed=0)
-    centred = x - np.array([x[subjects == s].mean(axis=0) for s in subjects])
-    coefficient = LedoitWolf(assume_centered=True).fit(centred).shrinkage_
+    centered = x - np.array([x[subjects == s].mean(axis=0) for s in subjects])
+    coefficient = LedoitWolf(assume_centered=True).fit(centered).shrinkage_
     assert 0.0 < coefficient < 1.0
     recorded = fitted.effective_params()
     assert recorded["shrinkage"] == "ledoit_wolf" and recorded["shrinkage_fitted"] == pytest.approx(coefficient)

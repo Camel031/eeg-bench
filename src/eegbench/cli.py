@@ -950,7 +950,7 @@ def _unwired(config: "ServeConfig") -> str | None:
 
     A setting that is validated and then ignored tells an administrator their
     file took effect when it did not, so `eegbench serve` refuses it rather than
-    starting. `data_roots` and `cache_dir` are the two the design names that
+    starting. `data_roots` and `cache_dir` are the two settings that
     nothing carries into a run yet: a submitted spec may not set
     `execution.data_roots` or `execution.cache_dir` itself, and the job command
     passes neither, so a spec that names a dataset would still not find it.

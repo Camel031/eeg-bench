@@ -84,9 +84,9 @@ def test_concatenation_keeps_the_stimulus_and_session_onset_columns() -> None:
 
 def test_a_dataclass_replace_keeps_the_new_columns() -> None:
     index = _index([1, 2], stimulus_id=["x", "y"], session_onset_sec=[1.0, 2.0])
-    relabelled = replace(index, label=np.array([1, 0]))
-    assert relabelled.stimulus_id.tolist() == ["x", "y"]
-    assert relabelled.session_onset_sec.tolist() == [1.0, 2.0]
+    relabeled = replace(index, label=np.array([1, 0]))
+    assert relabeled.stimulus_id.tolist() == ["x", "y"]
+    assert relabeled.session_onset_sec.tolist() == [1.0, 2.0]
 
 
 @pytest.mark.parametrize(

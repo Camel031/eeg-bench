@@ -5,7 +5,7 @@ Everything that can be wrong with a component section is caught while the spec
 is resolved: a misspelled id, an undeclared parameter, a value of the wrong
 type, and a value the component's own constructor rejects.
 
-Each component can canonicalise its parameters: expand a named band set into
+Each component can canonicalize its parameters: expand a named band set into
 its edges, expand a nested default, turn a shorthand into its full form. The
 canonical form is what gets hashed, so two spellings of one configuration are
 one run, and editing the table behind a name moves the fingerprint.
@@ -26,7 +26,7 @@ called with the parameters and, second, the nested components' own flags.
 A component may also declare `legacy` values: what a parameter was, in
 effect, before the parameter existed. Comparing with a record written before
 a parameter was added fills the missing field from that declaration only,
-never from today's default, which may describe a behaviour the older record
+never from today's default, which may describe a behavior the older record
 did not have.
 
 A component may describe its parameters for people choosing them: `docs` maps a

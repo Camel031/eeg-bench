@@ -725,7 +725,7 @@ def test_the_catalog_says_which_datasets_this_service_can_run_and_why_the_others
 
 
 def test_a_submission_of_a_run_the_results_directory_already_holds_is_refused(tmp_path: Path) -> None:
-    """The design says a run the shared folder already has is reused, not run again; now a single run is too.
+    """A run the shared folder already has is reused, not run again; now a single run is too.
 
     A sweep skipped the points it already had, but a single run was queued, run
     again and saved beside the record it matched, a moment after the check had
@@ -826,7 +826,7 @@ def test_an_administrator_cancels_another_accounts_job_and_a_stranger_is_refused
 
 
 def test_anyone_the_service_admits_may_read_any_jobs_spec_and_log(tmp_path: Path) -> None:
-    """Reading is open, as the design says: only cancelling and starting now belong to the owner."""
+    """Reading is open: only cancelling and starting now belong to the owner."""
     spec = synthetic_spec(seeds={"model": [1]})
     directory = _write_job(tmp_path, JOB_ID, spec=spec, user="ada")
     (directory / "run.log").write_text("a line ada's run wrote\n", encoding="utf-8")

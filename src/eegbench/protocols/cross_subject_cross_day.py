@@ -1,11 +1,10 @@
 """Hold out one subject and one day together.
 
-The design names cross_subject_cross_day without defining it; this is the
-definition chosen. One fold per (held-out subject s, test session e): the test
+This is the definition of cross_subject_cross_day used here. One fold per (held-out subject s, test session e): the test
 side is subject s's recording of session e, and the training side is every
 other selected subject's recordings of every session other than e. Neither the
 person nor the session index tested appears in training, so a model can lean
-neither on recognising the person (as within-subject splits allow) nor on
+neither on recognizing the person (as within-subject splits allow) nor on
 whatever the test day shares across people (as cross_subject allows, since it
 trains on other subjects' recordings of the same session).
 

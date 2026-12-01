@@ -1,6 +1,6 @@
 """EEGLAB .set files, read with scipy and numpy alone (eeg-bench has no mne).
 
-Ported from the earlier probe code/scripts/eeglab_set.py. Two MAT v5 layouts occur: one
+Ported from the earlier probe code's scripts/eeglab_set.py. Two MAT v5 layouts occur: one
 top-level EEG struct (SADT, most ds004902 files) and a flattened layout where
 every field of EEG is its own top-level variable. EEG.data is either the
 samples themselves, a float32 (nbchan, pnts) array embedded in the .set

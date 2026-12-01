@@ -1,4 +1,4 @@
-"""The milestone spec against a line-by-line transcription of the reference script.
+"""The SEED random-forest baseline spec against a line-by-line transcription of the reference script.
 
 The transcription follows the source pipeline's clip_onset_skip.py on the same
 DE features: a local-level Kalman filter restarted at every trial, adjacent
@@ -95,9 +95,9 @@ def _transcription(features: np.ndarray, index: Any) -> dict[str, Any]:
         rows = stream[int(recording)]
         block = flat[rows]
         counts = np.arange(1, len(block) + 1)[:, None]
-        centred = block - np.cumsum(block, 0) / counts
-        back = np.maximum(np.arange(len(centred)) - LAG, 0)
-        design[rows] = np.concatenate([centred, centred[back] - centred], 1).astype(np.float32)
+        centered = block - np.cumsum(block, 0) / counts
+        back = np.maximum(np.arange(len(centered)) - LAG, 0)
+        design[rows] = np.concatenate([centered, centered[back] - centered], 1).astype(np.float32)
     return {"stream": stream, "smoothed": smoothed, "design": design, "onset": onset, "key": key}
 
 

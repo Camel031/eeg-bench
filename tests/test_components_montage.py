@@ -9,7 +9,7 @@ reads a later sample. The spec is refused before loading when the mastoids are
 not among the channels the dataset lists, and when the features are shipped
 precomputed features that no re-reference can reach. The
 existing montages resolve as before apart from the new mastoids field, whose
-legacy value reproduces the old behaviour.
+legacy value reproduces the old behavior.
 """
 from __future__ import annotations
 

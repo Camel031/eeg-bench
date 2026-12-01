@@ -22,7 +22,7 @@ system can own:
   taken from a persistent hash cache are noted too.
 
 What it does not cover is declaring that two differently written settings are
-meant to be equal, and tracing slides back to records; see docs/backlog.md.
+meant to be equal, and tracing slides back to records; neither is implemented yet.
 """
 from __future__ import annotations
 

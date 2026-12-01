@@ -2,7 +2,7 @@
 
 Identification asks which gallery subject a probe belongs to. Templates and
 probe units are formed exactly as the verification task forms them, through
-the shared GalleryTask: a template per gallery subject from the enrolment
+the shared GalleryTask: a template per gallery subject from the enrollment
 session, probe units of probe_k consecutive epochs from the probe session,
 every probe unit scored against every template by the scorer. Instead of
 separating genuine from impostor pairs, each probe unit ranks the gallery
@@ -20,7 +20,7 @@ the fraction of probe units identified. The subject bootstrap weights each
 probe unit by its probe subject's draw count, the probe-side weighting the
 verification task uses: a subject a resample leaves out stays in the gallery
 as a candidate. Whether gallery tasks should also reweight the gallery side is
-an open research decision recorded in docs/backlog.md; identification follows
+an open research decision; identification follows
 the verification convention until that is decided.
 """
 from __future__ import annotations

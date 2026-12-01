@@ -1,4 +1,4 @@
-"""The CLI contract under the conditions the fourth audit round found it breaking.
+"""The CLI contract under edge conditions that once broke it.
 
 Concurrent runs of one spec sharing a results directory, a program defect that
 exited like "not comparable", a record path that could not be written only

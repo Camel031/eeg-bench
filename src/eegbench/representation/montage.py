@@ -26,7 +26,7 @@ channel. It needs a waveform, and shipped precomputed features were computed
 with the original reference and would pass through unchanged, so the spec is
 refused when the features are features 'precomputed'; a dataset that merely
 carries shipped features while the features are computed from the waveform
-is accepted. The design's "common" reference is not defined anywhere, so it
+is accepted. A "common" reference has no single definition, so it
 is not offered.
 
 A NaN or infinite sample in any channel the montage reads, a kept channel or
@@ -93,13 +93,13 @@ class Montage:
         if on_missing not in ON_MISSING:
             raise ValueError(
                 f"unknown on_missing '{on_missing}'; supported policies are: "
-                f"{', '.join(ON_MISSING)}. Spatial nearest-neighbour substitution is not "
+                f"{', '.join(ON_MISSING)}. Spatial nearest-neighbor substitution is not "
                 "implemented; a substitute electrode is not the electrode."
             )
         if rereference not in REREFERENCE:
             raise ValueError(
                 f"unknown rereference '{rereference}'; supported values are: {', '.join(REREFERENCE)}. "
-                "The design's 'common' reference is not defined, so it is not offered."
+                "A 'common' reference has no single definition, so it is not offered."
             )
         mastoid_names = _upper_list(list(mastoids))
         if not mastoid_names:

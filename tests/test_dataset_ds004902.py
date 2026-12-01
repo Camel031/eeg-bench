@@ -1,4 +1,4 @@
-"""The ds004902 adapter reads each (subject, session) resting recording as one trial labelled by its sleep state.
+"""The ds004902 adapter reads each (subject, session) resting recording as one trial labeled by its sleep state.
 
 ses-1 is the normal-sleep visit (label 0) and ses-2 the sleep-deprived one
 (label 1), at the session level. Each recording is cut from its first sample
