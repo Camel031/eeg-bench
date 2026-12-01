@@ -4,10 +4,9 @@ For an administrator who has not seen this project before. It covers one thing: 
 service on a Linux machine so that several people share one results directory and one queue, each known by the
 account they log in with.
 
-Everything below was read out of the code it describes, in `src/eegbench/serve/` and `src/eegbench/cli.py`, and the
-sections that could be run on the machine this was written on were run. Section 9 says plainly what was never run
-anywhere, because the machine this was written on is Windows and has no Unix sockets at all. Treat sections 2, 4
-and 5 as a design you check on your own server with the list in section 8, not as something already observed.
+Server mode was developed and tested on Windows, which has no Unix sockets, so the parts that need Linux have
+not been run yet. Section 9 lists exactly what is untested. Treat sections 2, 4 and 5 as a design to check on
+your own server with the checklist in section 8, not as something already observed.
 
 ## 1. What server mode is, and what it is not
 
@@ -49,8 +48,7 @@ Everyone the socket admits shares one results directory and one queue. Reading a
 all of them. Cancelling a job or giving it an extra slot is your own job only, unless your account is in the
 `admins` list in `serve.yaml`.
 
-Server mode needs Linux. On any system without `socket.AF_UNIX` the start is refused by name. Run on the Windows
-machine this document was written on:
+Server mode needs Linux. On any system without `socket.AF_UNIX` the start is refused by name. On Windows, for example:
 
 ```
 $ .venv/Scripts/python.exe -m eegbench.cli serve --config .../serve.yaml
@@ -96,7 +94,7 @@ Why those modes:
   The setgid bit is what keeps it true: every directory the service creates underneath stays in
   `eegbench-users`, so a record written next month is readable by the group without anyone touching it again.
 - `0700` on the log directory: the group cannot even enter it. The service log carries the audit lines, which name
-  who asked for what, and the design moved it out of the results directory for exactly that reason. The directory
+  who asked for what, which is why it lives outside the results directory. The directory
   mode is the reliable half of that: whatever mode the log file ends up with, a group member cannot reach it.
 - `/etc/eegbench` holds `serve.yaml`, which is read and never written, and holds nothing secret.
 
@@ -165,7 +163,7 @@ Every key `config.py` knows, with the default it takes when it is left out:
 | `limits.sweep_points` | `200` | The largest expansion a single submission may carry. At least 1. |
 | `limits.n_jobs` | `0` | The largest `execution.n_jobs` a submitted spec may ask for. `0` means no cap. A spec over the cap is refused, never quietly lowered. Judged on the value the run will use, so a spec that leaves the field out is held to it too; see below. |
 | `limits.devices` | empty | The `execution.device` values a submitted spec may name. Empty means any. Judged the same way, so a list without `cpu` in it refuses every spec that leaves the device out; see below. |
-| `limits.job_days` | `0` | How long a finished job directory is kept. `0` means for ever, which is the default the design asks for. |
+| `limits.job_days` | `0` | How long a finished job directory is kept. `0` means forever, the default. |
 | `admins` | empty | Accounts that may cancel or start now any job, not only their own. |
 
 Two keys are validated and then refuse the start, on purpose. `eegbench serve` will not start with `data_roots` or
@@ -233,8 +231,8 @@ and no sweep axis may name the `execution` section. A value the spec layer itsel
 gate too, in the spec layer's own words, rather than being queued for the run to refuse a moment later: a spec
 that writes `n_jobs` as the string `"64"`, as `2.5`, or as `0`, or that writes a key the section does not
 declare, is answered at the submission with `refused: execution.n_jobs must be an integer, got str '64'` and
-never becomes a job. Until 2026-09-18 such a value was left alone here and only the run named it, which is what
-let a `n_jobs` of `8.0` past the cap altogether.
+never becomes a job. Before this check, such a value was left to the run, which let a `n_jobs` of `8.0` past the cap
+altogether.
 
 ## 4. The systemd unit
 
@@ -400,7 +398,7 @@ data root on. Expect to be asked, and expect the asking to be the first thing a 
 is the dataset the group actually has.
 
 The runs that are already there. A submission every point of which the results directory already holds is
-refused rather than queued, and the refusal names the record it matched. This is the design's rule that a run
+refused rather than queued, and the refusal names the record it matched. This follows the rule that a run
 the shared folder already has is reused rather than run again, and it now holds for a single run as well as for
 a sweep; a sweep with one new point among four is still queued and runs the one. The run's name is part of what
 identifies a run, so a person who does mean to run the same thing again can change the name, and an
@@ -713,15 +711,15 @@ rules and the refusals are all exercised. What no machine here can supply is the
 the account in the first place.
 
 One thing about the door is nevertheless watched here. The whole guest list of server mode is the socket file's
-mode, and the tests that see `listen` put that mode on a real file are the ones Linux skips, so until
-2026-09-18 `GROUP_ONLY_MODE` could go from `0o660` to `0o666`, which opens the service to every account on the
+mode, and the tests that see `listen` put that mode on a real file are the ones Linux skips, so at one point
+`GROUP_ONLY_MODE` could go from `0o660` to `0o666`, which opens the service to every account on the
 machine, and the suite stayed green. The numbers and what they grant are now asserted on any platform, along
 with `LOCK_MODE` and the fact that `ServerService.open` asks `listen` for the group-only mode. That is a guard
-on the constants, not on the behaviour: that the kernel really gives the file that mode is still item 18 on the
-checklist.
+on the constants, not on the behavior: whether the kernel really gives the file that mode has to be checked by hand,
+with item 2 of the checklist in section 8.
 
-The systemd unit in section 4 has never been loaded by systemd. It is written from the code's behaviour and
-systemd's documented behaviour, not from a running service. In particular:
+The systemd unit in section 4 has never been loaded by systemd. It is written from the code's behavior and
+systemd's documented behavior, not from a running service. In particular:
 
 - The claim that `KillMode=process` lets a job outlive a restart, and that the default kills it and records it as
   Cancelled, is reasoning about which process gets SIGTERM, not an observation. Item 15 is the check.
@@ -742,7 +740,7 @@ holding them by reopening each one before its `REQUEST_DEADLINE` (60 s) runs out
 unavailable to everyone else for as long as they keep it up. In server mode that is a member of the group, who is
 already trusted with the shared queue; in local mode it is a program running as the same user. The accept loop
 decides before it knows which account is calling, so a share per account is a change of structure rather than a
-number to tune; it is in `docs/backlog.md`. It shows in the service log as a run of busy refusals.
+number to tune, and it is not done yet. It shows in the service log as a run of busy refusals.
 
 The SSH forward has never been made, so no browser has ever reached this service in server mode. The Chrome page
 check runs 73 checks, all of them against a port on `127.0.0.1`. Thirteen are server-mode checks, and none of them
